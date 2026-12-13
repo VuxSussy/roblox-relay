@@ -1,0 +1,12 @@
+.DS_Store
+node_modules/
+.wrangler/
+.dry-run/
+*.private.json
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.log
+*.err
+__pycache__/

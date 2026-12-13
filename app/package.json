@@ -1,0 +1,1 @@
+{"name":"roblox-web-relay","private":true,"type":"module","dependencies":{"ws":"8.23.1"},"scripts":{"start":"node bridge.mjs","test":"node --test"}}
