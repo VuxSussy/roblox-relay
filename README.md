@@ -155,3 +155,7 @@ curl --noproxy '' --proxy http://127.0.0.1:1081 --max-time 20 \
 | `EADDRINUSE` | Đóng phiên relay đang dùng cổng `1081` rồi thử lại. |
 | Tải được tệp cấu hình proxy nhưng CONNECT trả `502` | Kiểm tra địa chỉ Worker và khóa relay. Nếu cả hai đều đúng, kiểm tra kết nối từ Worker tới Roblox. [Giới hạn TCP của Cloudflare Workers](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/#considerations) |
 | CONNECT trả `200` nhưng HTTP khác `200` | Relay đã mở được kết nối. Xem mã HTTP và nội dung phản hồi để biết Roblox trả về gì. |
+
+## Đóng góp và giấy phép
+
+Mọi người đều có thể báo lỗi qua Issues và gửi pull request. Xem [CONTRIBUTING.md](CONTRIBUTING.md) để biết cách chạy, kiểm tra và gửi thay đổi. Dự án phát hành theo [giấy phép MIT](LICENSE).

@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    name: Node tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: app
+      - run: npm test
+        working-directory: app
+      - run: for f in *.mjs; do node --check "$f"; done
+        working-directory: app
+
+  windows:
+    name: Windows scripts
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PowerShell syntax and encoding
+        shell: powershell
+        run: |
+          $failed = $false
+          foreach ($file in Get-ChildItem -Recurse -Filter *.ps1) {
+            $errors = $null
+            [void] [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref] $null, [ref] $errors)
+            foreach ($e in $errors) { Write-Host "$($file.Name):$($e.Extent.StartLineNumber): $($e.Message)"; $failed = $true }
+            $bytes = [IO.File]::ReadAllBytes($file.FullName)
+            $hasBom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+            if (-not $hasBom -and ($bytes | Where-Object { $_ -gt 127 })) {
+              Write-Host "$($file.Name): has non-ASCII text but no UTF-8 BOM"; $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+      - name: Check .cmd files are ASCII with CRLF
+        shell: powershell
+        run: |
+          $failed = $false
+          foreach ($file in Get-ChildItem -Recurse -Filter *.cmd) {
+            $bytes = [IO.File]::ReadAllBytes($file.FullName)
+            if ($bytes | Where-Object { $_ -gt 127 }) { Write-Host "$($file.Name): non-ASCII"; $failed = $true }
+            for ($i = 0; $i -lt $bytes.Length; $i++) {
+              if ($bytes[$i] -eq 10 -and ($i -eq 0 -or $bytes[$i - 1] -ne 13)) { Write-Host "$($file.Name): LF without CR"; $failed = $true; break }
+            }
+          }
+          if ($failed) { exit 1 }
