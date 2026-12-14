@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('setup', 'open', 'join')]
+  [ValidateSet('setup', 'open', 'join', 'node')]
   [string] $Mode,
   [ValidateSet('auto', 'edge')]
   [string] $Browser = 'auto'
@@ -61,6 +61,12 @@ try {
     }
   }
 
+  if ($Mode -eq 'node') {
+    # Used by gui.ps1: report the Node.js path as UTF-8 (the path may contain non-ASCII characters).
+    [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+    [Console]::Out.WriteLine('@@relay ' + (@{ type = 'node'; path = $node } | ConvertTo-Json -Compress))
+    exit 0
+  }
   $env:Path = (Split-Path $node) + ';' + $env:Path
   $env:ROBLOX_RELAY_WINDOWS_SESSION = [Diagnostics.Process]::GetCurrentProcess().SessionId.ToString()
   & $node (Join-Path $PSScriptRoot 'windows-relay.mjs') $Mode $Browser

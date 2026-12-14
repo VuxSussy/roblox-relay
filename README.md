@@ -11,24 +11,29 @@ Các phép đo trên mạng Viettel và FPT Telecom ghi nhận `www.roblox.com` 
 
 Nếu trang Roblox đã tải mà bấm **Play** vẫn báo lỗi, hãy kiểm tra kết nối của Roblox Player. Các lệnh ở cuối trang chỉ kiểm tra đường tới trang web qua relay.
 
-## Google Chrome trên Windows
+## Windows (Chrome hoặc Edge)
 
 1. Tạo tài khoản Cloudflare và xác nhận email nếu Cloudflare yêu cầu. [Đăng ký Cloudflare](https://dash.cloudflare.com/sign-up)
-2. Tải và giải nén toàn bộ dự án rồi nhấp đúp `Open Roblox.cmd`. Relay sẽ tự cài ở lần chạy đầu.
-3. Đăng nhập trên trang Cloudflare vừa mở và bấm **Allow**. Nếu bạn quản lý nhiều tài khoản Cloudflare, chọn tài khoản sẽ dùng cho relay.
-4. Chọn **Theo phiên** hoặc **Luôn bật**. Nếu dùng **Theo phiên**, hãy lưu công việc rồi thoát hẳn Chrome khi thấy lời nhắc. Roblox sẽ mở trong hồ sơ Chrome bạn dùng gần nhất.
+2. Tải ZIP của dự án, chuột phải vào tệp ZIP và chọn **Giải nén tất cả** (Extract All). Đừng mở tệp ngay bên trong ZIP: nếu cửa sổ còn cột *Compressed size* hoặc nút *Giải nén tất cả* thì bạn vẫn đang ở trong ZIP.
+3. Trong thư mục vừa giải nén, nhấp đúp `Roblox Relay.cmd`. Cửa sổ **Roblox Relay** sẽ mở ra. Nếu Windows SmartScreen hỏi, chọn **More info → Run anyway**.
+4. Chọn trình duyệt rồi bấm **Cài đặt và mở Roblox**. App hiện từng bước kèm giải thích: chuẩn bị Node.js, cài gói, tải công cụ Cloudflare, đăng nhập Cloudflare, triển khai Worker, chọn chế độ chạy, mở Roblox.
+5. Khi trình duyệt mở trang Cloudflare, đăng nhập rồi bấm **Allow**. Nếu máy đã đăng nhập Cloudflare từ trước, app dùng lại phiên đó và bỏ qua bước này. Nếu bạn có nhiều tài khoản Cloudflare, app sẽ hỏi dùng tài khoản nào.
+6. Lần đầu, Worker mới có thể mất 1–3 phút mới hoạt động. App tự chờ và hiện số giây đã chờ.
+7. Chọn **Theo phiên** hoặc **Luôn bật** (xem bên dưới). Roblox sẽ mở trong hồ sơ trình duyệt bạn dùng gần nhất.
 
-Lần sau, nếu dùng **Theo phiên**, nhấp đúp lại `Open Roblox.cmd` và để cửa sổ lệnh mở khi dùng relay. Với **Luôn bật**, mở Chrome như thường lệ rồi vào Roblox. [Cách Chrome nhận tùy chọn khi khởi động](https://www.chromium.org/developers/how-tos/run-chromium-with-flags/#windows)
+Lần sau chỉ cần mở `Roblox Relay.cmd` và bấm **Mở Roblox**. Bấm **Xem chi tiết** để xem nhật ký nếu có lỗi.
 
-## Microsoft Edge trên Windows
+Các nút khác trong app:
 
-1. Tạo tài khoản Cloudflare, rồi tải và giải nén toàn bộ dự án. [Đăng ký Cloudflare](https://dash.cloudflare.com/sign-up)
-2. Nhấp đúp `Open Roblox in Edge.cmd` để cài relay lần đầu.
-3. Đăng nhập Cloudflare và bấm **Allow**. Chọn **Theo phiên** hoặc **Luôn bật**. Nếu dùng **Theo phiên**, hãy lưu công việc rồi thoát hẳn Edge khi thấy lời nhắc. Roblox sẽ mở trong hồ sơ Edge bạn dùng gần nhất.
+- **Đổi chế độ chạy**: chuyển giữa Theo phiên và Luôn bật, vẫn dùng Worker đã cài.
+- **Dùng Worker có sẵn...**: nhập địa chỉ Worker và khóa relay mà người khác đã cài, thay vì tạo Worker mới. Nếu máy đã có cấu hình, tệp cũ được đổi tên thành `relay.json.bak-...`.
+- **Tắt Luôn bật**: gỡ cài đặt proxy của Windows và tắt relay chạy nền.
 
-Lần sau, nếu dùng **Theo phiên**, nhấp đúp lại `Open Roblox in Edge.cmd` và để cửa sổ lệnh mở khi dùng relay. Với **Luôn bật**, mở Edge như thường lệ rồi vào Roblox.
+### Theo phiên và Luôn bật
 
-Nếu đã đóng hết cửa sổ Edge mà relay vẫn đợi, vào `edge://settings/system` để kiểm tra **Startup boost** và tùy chọn chạy ứng dụng nền. [Hướng dẫn của Microsoft](https://support.microsoft.com/en-us/edge/get-help-with-startup-boost)
+**Theo phiên** (khuyên dùng): relay chỉ chạy khi bạn bấm **Mở Roblox** trong app. App sẽ nhắc bạn thoát hẳn trình duyệt trước, rồi mở lại trình duyệt kèm cấu hình proxy. Giữ app mở trong khi chơi; đóng trình duyệt là relay dừng. Nếu đã đóng hết cửa sổ Edge mà app vẫn đợi, vào `edge://settings/system` để tắt **Startup boost**. [Hướng dẫn của Microsoft](https://support.microsoft.com/en-us/edge/get-help-with-startup-boost)
+
+**Luôn bật**: relay tự chạy khi bạn đăng nhập Windows và mọi trình duyệt dùng cài đặt proxy của Windows đều đi qua relay cho `roblox.com` và `rbxcdn.com`; các trang khác vẫn kết nối trực tiếp. App ghi địa chỉ `http://127.0.0.1:1081/roblox.pac` vào mục **Use setup script** trong **Settings → Network & internet → Proxy**, nên không cần quyền quản trị và trình duyệt không báo "được tổ chức quản lý". Roblox Player cũng có thể đi qua relay vì nó dùng cài đặt proxy của Windows. Nếu Windows đã có proxy khác, hoặc trình duyệt có chính sách proxy do quản trị viên đặt, app sẽ dừng và đề nghị dùng Theo phiên.
 
 ## Firefox trên macOS hoặc Linux
 
@@ -46,17 +51,15 @@ Nếu Zen được cài trong `/Applications` trên macOS, bạn cũng có thể
 
 ## Thiết lập relay trên Windows
 
-Relay hỗ trợ Windows 64-bit với Chrome hoặc Edge. Trong lần chạy đầu, tệp mở Roblox sẽ cài Node.js nếu máy chưa có bản phù hợp, rồi tải các gói cần dùng. Nếu tài khoản Cloudflare chưa có tên miền phụ `workers.dev`, relay sẽ đăng ký tên miền phụ trước khi tạo khóa và triển khai Worker. Tệp `%LOCALAPPDATA%\RobloxWebRelay\relay.json` lưu địa chỉ Worker và khóa relay bên ngoài thư mục dự án. [Bản Node.js hỗ trợ dài hạn](https://nodejs.org/dist/latest-v24.x/), [Tên miền phụ workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
+Relay hỗ trợ Windows 64-bit với Chrome hoặc Edge. Lần đầu chạy, app tải Node.js về `%LOCALAPPDATA%\RobloxWebRelay\Node` nếu máy chưa có bản phù hợp, rồi tải các gói cần dùng. Wrangler, công cụ triển khai của Cloudflare, được cài riêng vào `%LOCALAPPDATA%\RobloxWebRelay\wrangler-4.173.1`. Nếu tài khoản Cloudflare chưa có tên miền phụ `workers.dev`, app sẽ đăng ký tên miền phụ trước khi tạo khóa và triển khai Worker. Tệp `%LOCALAPPDATA%\RobloxWebRelay\relay.json` lưu địa chỉ Worker và khóa relay bên ngoài thư mục dự án. [Bản Node.js hỗ trợ dài hạn](https://nodejs.org/dist/latest-v24.x/), [Tên miền phụ workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
 
-Nếu đã có Worker, mở Command Prompt trong thư mục dự án, chạy `"Setup Roblox Relay.cmd" join` rồi nhập địa chỉ Worker và khóa relay. Để mở bằng Edge, dùng `"Setup Roblox Relay.cmd" join edge`.
+### Dùng bằng dòng lệnh
 
-### Bật hoặc tắt relay tự chạy
+Các tệp `.cmd` cũ vẫn dùng được nếu bạn thích cửa sổ lệnh hơn app:
 
-**Theo phiên** là lựa chọn mặc định khi cài lần đầu. Relay chạy cùng cửa sổ lệnh và dừng khi bạn thoát trình duyệt.
-
-Với **Luôn bật**, relay tự chạy khi bạn đăng nhập Windows. Cài đặt proxy áp dụng cho mọi hồ sơ của Chrome hoặc Edge đã chọn trong tài khoản Windows của bạn. Trình duyệt có thể báo rằng nó đang được quản lý. Nếu trình duyệt đã có chính sách proxy, tệp cài đặt sẽ giữ nguyên chính sách đó. [Chính sách proxy của Chrome](https://chromeenterprise.google/policies/#ProxySettings), [Chính sách proxy của Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/proxysettings)
-
-Để tắt **Luôn bật**, nhấp đúp `Disable Roblox Relay.cmd` rồi mở lại trình duyệt. Muốn đổi chế độ sau khi cài, mở `Setup Roblox Relay.cmd`. Với Edge, dùng `"Setup Roblox Relay.cmd" edge` trong Command Prompt. Khi đổi chế độ, bạn vẫn dùng Worker đã cài.
+- `Open Roblox.cmd` / `Open Roblox in Edge.cmd`: mở Roblox, cài lần đầu nếu cần.
+- `Setup Roblox Relay.cmd`: đổi chế độ. Thêm `join` để dùng Worker có sẵn, thêm `edge` để dùng Edge, ví dụ `"Setup Roblox Relay.cmd" join edge`.
+- `Disable Roblox Relay.cmd`: tắt Luôn bật.
 
 ## Chuẩn bị relay trên macOS hoặc Linux
 
@@ -124,7 +127,7 @@ Sau đó quay lại hướng dẫn dành cho [Firefox](#firefox-trên-macos-ho�
 
 ## Kiểm tra và xử lý lỗi
 
-**Windows.** Giữ relay chạy và mở thêm một cửa sổ Command Prompt. Lệnh đầu kiểm tra tệp cấu hình proxy. Lệnh sau in `Roblox OK` nếu máy chủ Roblox trả về mã HTTP dưới 400 qua proxy.
+**Windows.** Giữ relay chạy (app đang mở Roblox ở chế độ Theo phiên, hoặc đã bật Luôn bật) và mở một cửa sổ Command Prompt. Lệnh đầu kiểm tra tệp cấu hình proxy. Lệnh sau in `Roblox OK` nếu máy chủ Roblox trả về mã HTTP dưới 400 qua proxy.
 
 ```bat
 curl.exe --noproxy "*" -fsS http://127.0.0.1:1081/roblox.pac
@@ -142,10 +145,12 @@ curl --noproxy '' --proxy http://127.0.0.1:1081 --max-time 20 \
 
 | Dấu hiệu | Cách kiểm tra |
 | --- | --- |
-| Không tìm thấy các tệp cài đặt | Giải nén toàn bộ ZIP, rồi nhấp đúp tệp mở Roblox trong thư mục vừa giải nén. |
-| `Relay config missing` | Trên Windows, chạy lại tệp mở Roblox. Trên macOS hoặc Linux, xem lại bước **Lưu khóa relay**. |
+| `Khong tim thay thu muc "app"` | Bạn đang mở tệp bên trong ZIP. Chọn **Giải nén tất cả**, rồi nhấp đúp `Roblox Relay.cmd` trong thư mục vừa giải nén. |
+| `Relay config missing` | Trên Windows, mở lại app và bấm **Cài đặt và mở Roblox**. Trên macOS hoặc Linux, xem lại bước **Lưu khóa relay**. |
 | Cloudflare yêu cầu xác nhận email hoặc cấp quyền | Làm theo yêu cầu trong trình duyệt rồi chạy lại tệp mở Roblox. |
-| Worker dùng chung trả `404` sau khi đổi khóa | Thoát relay, đổi tên `relay.json` trong thư mục cấu hình Windows, rồi chạy lại Setup với `join` và nhập khóa mới. |
+| Worker dùng chung trả `404` sau khi đổi khóa | Trong app, bấm **Dùng Worker có sẵn...** và nhập khóa mới. |
+| Worker mới trả `404` hoặc app báo Worker chưa trả lời sau 3 phút | Worker đã triển khai nhưng chưa tới mọi máy chủ Cloudflare. Chờ vài phút rồi bấm lại **Cài đặt và mở Roblox**; app dùng lại Worker cũ, không tạo Worker mới. |
+| Bật **Luôn bật** báo Windows đã có proxy khác | Tắt proxy đó trong **Settings → Network & internet → Proxy**, hoặc dùng **Theo phiên**. |
 | `Không tải được Wrangler` hoặc lỗi `EBUSY`/`EPERM`/`EFTYPE` khi cài | Relay tải Wrangler vào `%LOCALAPPDATA%\RobloxWebRelay\wrangler-4.173.1` và không chạy tệp `.exe` nào của nó. Nếu vẫn lỗi, xóa thư mục đó, tạm cho phép `%LOCALAPPDATA%\RobloxWebRelay` trong phần mềm diệt virus rồi chạy lại. |
 | `EADDRINUSE` | Đóng phiên relay đang dùng cổng `1081` rồi thử lại. |
 | Tải được tệp cấu hình proxy nhưng CONNECT trả `502` | Kiểm tra địa chỉ Worker và khóa relay. Nếu cả hai đều đúng, kiểm tra kết nối từ Worker tới Roblox. [Giới hạn TCP của Cloudflare Workers](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/#considerations) |

@@ -8,7 +8,6 @@ import { Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { pac } from "./hosts.mjs";
 import { readRelayConfig, relayConfigDirectory, relayConfigPath } from "./relay-config.mjs";
 
 const appDirectory = fileURLToPath(new URL(".", import.meta.url));
@@ -17,6 +16,36 @@ const robloxUrl = "https://www.roblox.com/";
 const deploymentPath = join(relayConfigDirectory, "deployment.json");
 const backgroundPath = join(relayConfigDirectory, "background.json");
 const runFile = promisify(execFile);
+
+// --gui: the WinForms app (app/gui.ps1) runs this script. Progress goes to stdout
+// as "@@relay {json}" lines; answers to questions come back as JSON lines on stdin.
+const gui = process.argv.includes("--gui");
+const [modeArg, browserArg] = process.argv.slice(2).filter(arg => arg !== "--gui");
+const childStdin = gui ? "ignore" : "inherit";
+let guiAnswers;
+
+function emit(event) {
+  if (gui) process.stdout.write("@@relay " + JSON.stringify(event) + "\n");
+}
+
+function step(id, state, detail) {
+  emit({ type: "step", id, state, detail });
+}
+
+function say(text) {
+  if (gui) emit({ type: "info", text });
+  else console.log(text);
+}
+
+async function guiRequest(kind, data = {}) {
+  guiAnswers ??= createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+  emit({ type: "ask", kind, ...data });
+  const { value, done } = await guiAnswers.next();
+  // Windows PowerShell's stdin writer may put a UTF-8 BOM before the first line.
+  const answer = done ? { cancel: true } : JSON.parse(value.replace(/^\uFEFF/, ""));
+  if (answer.cancel) throw new Error("Đã hủy.");
+  return answer.value;
+}
 
 async function ask(question, hidden = false) {
   const output = hidden ? new Writable({ write(_chunk, _encoding, done) { done(); } }) : process.stdout;
@@ -60,7 +89,7 @@ async function checkWorker({ worker, key }) {
 }
 
 async function runNpm(args, options, capture = false) {
-  const stdio = capture ? ["ignore", "pipe", "ignore"] : "inherit";
+  const stdio = capture ? ["ignore", "pipe", "ignore"] : [childStdin, "inherit", "inherit"];
   const npmCli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
   const child = process.platform === "win32"
     ? spawn(process.execPath, [npmCli, ...args], { ...options, stdio })
@@ -86,8 +115,8 @@ const wranglerReady = join(wranglerDirectory, "installed.ok");
 // block, and an interrupted run leaves the npx cache broken. Deploying with
 // --no-bundle means none of those executables are needed.
 async function ensureWrangler() {
-  if (existsSync(wranglerReady) && existsSync(wranglerCli)) return;
-  console.log("Đang tải Wrangler (công cụ triển khai của Cloudflare)...");
+  step("wrangler", "active", "Đang chuẩn bị Wrangler, công cụ triển khai của Cloudflare...");
+  if (existsSync(wranglerReady) && existsSync(wranglerCli)) return step("wrangler", "done", "Wrangler đã sẵn sàng.");
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -98,11 +127,11 @@ async function ensureWrangler() {
         "--prefer-online", "wrangler@" + wranglerVersion], { cwd: wranglerDirectory });
       await runWrangler(["--version"], { cwd: wranglerDirectory }, true);
       writeFileSync(wranglerReady, wranglerVersion + "\n");
-      return;
+      return step("wrangler", "done", "Đã tải Wrangler.");
     } catch (error) {
       lastError = error;
       if (attempt < 3) {
-        console.log(`Tải Wrangler chưa thành công (lần ${attempt}/3), đang thử lại...`);
+        say(`Tải Wrangler chưa thành công (lần ${attempt}/3), đang thử lại...`);
         await delay(3000);
       }
     }
@@ -112,7 +141,7 @@ async function ensureWrangler() {
 }
 
 async function runWrangler(args, options, capture = false, quiet = false) {
-  const stdio = capture ? ["ignore", "pipe", quiet ? "ignore" : "inherit"] : "inherit";
+  const stdio = capture ? ["ignore", "pipe", quiet ? "ignore" : "inherit"] : [childStdin, "inherit", "inherit"];
   const child = spawn(process.execPath, [wranglerCli, ...args], { ...options, stdio });
   const completed = once(child, "close");
   let output = "";
@@ -167,7 +196,8 @@ async function existingCloudflareToken(cwd, env) {
 }
 
 async function loginToCloudflare(cwd, env) {
-  console.log("Hãy đăng nhập và chọn Allow trong cửa sổ Cloudflare.");
+  step("cloudflare", "wait", "Trình duyệt sẽ mở trang Cloudflare. Hãy đăng nhập rồi bấm Allow, sau đó quay lại đây.");
+  if (!gui) console.log("Hãy đăng nhập và chọn Allow trong cửa sổ Cloudflare.");
   await runWrangler(["login", "--scopes", "account:read", "user:read", "workers_scripts:write"], { cwd, env });
   let credentials;
   try {
@@ -185,8 +215,12 @@ async function prepareAccount(token, savedAccountId) {
   const accounts = await cloudflareRequest(token, "/accounts?per_page=50");
   let account = savedAccountId ? accounts.find(entry => entry.id === savedAccountId) : accounts[0];
   if (!savedAccountId && accounts.length > 1) {
-    accounts.forEach((entry, index) => console.log(`${index + 1}. ${entry.name}`));
-    account = accounts[Number(await ask("Chọn tài khoản Cloudflare để triển khai: ")) - 1];
+    if (gui) {
+      account = accounts[Number(await guiRequest("account", { options: accounts.map(entry => entry.name) }))];
+    } else {
+      accounts.forEach((entry, index) => console.log(`${index + 1}. ${entry.name}`));
+      account = accounts[Number(await ask("Chọn tài khoản Cloudflare để triển khai: ")) - 1];
+    }
   }
   if (!account || !/^[a-f0-9]{32}$/.test(account.id)) {
     throw new Error("Không tìm thấy tài khoản Cloudflare phù hợp. Kiểm tra tài khoản đăng nhập rồi chạy lại Setup.");
@@ -211,17 +245,23 @@ async function prepareCloudflare(cwd, savedAccountId, forceLogin = false) {
     "CLOUDFLARE_EMAIL", "CF_EMAIL", "CLOUDFLARE_ACCOUNT_ID", "CF_ACCOUNT_ID"]) {
     delete env[name];
   }
+  step("cloudflare", "active", "Đang kiểm tra phiên đăng nhập Cloudflare...");
   const saved = forceLogin ? null : await existingCloudflareToken(cwd, env);
   if (saved) {
-    console.log("Đang dùng phiên đăng nhập Cloudflare có sẵn trên máy.");
+    say("Đang dùng phiên đăng nhập Cloudflare có sẵn trên máy.");
     try {
-      return { accountId: await prepareAccount(saved, savedAccountId), env, reused: true };
+      const accountId = await prepareAccount(saved, savedAccountId);
+      step("cloudflare", "done", "Dùng phiên đăng nhập có sẵn.");
+      return { accountId, env, reused: true };
     } catch (error) {
-      console.log(`Phiên có sẵn chưa dùng được (${error.message}). Cần đăng nhập lại.`);
+      say(`Phiên có sẵn chưa dùng được (${error.message}). Cần đăng nhập lại.`);
     }
   }
   const token = await loginToCloudflare(cwd, env);
-  return { accountId: await prepareAccount(token, savedAccountId), env, reused: false };
+  step("cloudflare", "active", "Đã đăng nhập. Đang chuẩn bị tài khoản...");
+  const accountId = await prepareAccount(token, savedAccountId);
+  step("cloudflare", "done", "Đã đăng nhập Cloudflare.");
+  return { accountId, env, reused: false };
 }
 
 async function deployWorker() {
@@ -258,7 +298,7 @@ async function deployWorker() {
       renameSync(pending, deploymentPath);
     }
     // --no-bundle uploads worker.mjs as-is, so esbuild.exe never runs.
-    const deploy = () => runWrangler(["deploy", "--no-bundle", "--name", name, "--secrets-file", "secret.json"], {
+    const deploy = () => step("deploy", "active", "Đang tải Worker lên Cloudflare...") || runWrangler(["deploy", "--no-bundle", "--name", name, "--secrets-file", "secret.json"], {
       cwd, env: { ...env, CLOUDFLARE_ACCOUNT_ID: accountId, WRANGLER_OUTPUT_FILE_PATH: output }
     });
     try {
@@ -266,7 +306,7 @@ async function deployWorker() {
     } catch (error) {
       if (!reused) throw error;
       // The saved login may lack permission to deploy Workers: log in once and retry.
-      console.log("Triển khai bằng phiên có sẵn chưa thành công. Cần đăng nhập lại để cấp quyền.");
+      say("Triển khai bằng phiên có sẵn chưa thành công. Cần đăng nhập lại để cấp quyền.");
       ({ accountId, env } = await prepareCloudflare(cwd, accountId, true));
       await deploy();
     }
@@ -275,14 +315,21 @@ async function deployWorker() {
     const worker = targets.find(target => /^https:\/\/[a-z0-9.-]+\.workers\.dev\/?$/i.test(target));
     if (!worker) throw new Error("Worker chưa có URL workers.dev. Bật workers.dev rồi chạy lại bước cài đặt.");
     const config = validateConfig(worker, key);
-    // A newly deployed hostname can take a few attempts to become reachable.
-    for (let attempt = 1; ; attempt++) {
+    // A new Worker, and especially a newly registered workers.dev subdomain, can
+    // answer 404 for a minute or more before the deployment reaches every edge.
+    const started = Date.now();
+    for (;;) {
+      const waited = Math.round((Date.now() - started) / 1000);
+      step("deploy", "active", `Đang chờ Worker mới sẵn sàng (${waited} giây). Lần đầu có thể mất 1–3 phút...`);
       try {
         await checkWorker(config);
+        step("deploy", "done", "Worker đang chạy: " + config.worker);
         return config;
       } catch (error) {
-        if (attempt === 5) throw error;
-        await delay(2000);
+        if (Date.now() - started > 180000) {
+          throw new Error("Worker đã triển khai nhưng sau 3 phút vẫn chưa trả lời. Chờ thêm vài phút rồi bấm lại nút cài đặt. (" + error.message + ")");
+        }
+        await delay(5000);
       }
     }
   } finally {
@@ -295,17 +342,23 @@ async function createConfig(joinExisting) {
 
   let config;
   if (joinExisting) {
-    const worker = await ask("URL Worker: ");
-    const key = await ask("Khóa relay (ẩn khi nhập): ", true);
+    let worker, key;
+    if (gui) ({ worker, key } = await guiRequest("join"));
+    else {
+      worker = await ask("URL Worker: ");
+      key = await ask("Khóa relay (ẩn khi nhập): ", true);
+    }
+    step("deploy", "active", "Đang kiểm tra Worker có sẵn...");
     config = validateConfig(worker, key);
     await checkWorker(config);
+    step("deploy", "done", "Worker đang chạy: " + config.worker);
   } else {
     config = await deployWorker();
   }
   const pending = { ...config, windowsModePending: true };
   writePrivateJson(relayConfigPath, pending);
   if (!joinExisting) rmSync(deploymentPath, { force: true });
-  console.log("Đã lưu địa chỉ Worker và khóa relay.");
+  say("Đã lưu địa chỉ Worker và khóa relay.");
   return pending;
 }
 
@@ -349,9 +402,10 @@ async function browserIsRunning(browser) {
 async function waitForBrowserExit(browser) {
   if (!(await browserIsRunning(browser))) return;
   const quitPage = browser.name === "Edge" ? "edge://quit" : "chrome://quit";
-  console.log(`Lưu công việc rồi thoát hẳn ${browser.name}. Có thể mở ${quitPage} để thoát.`);
-  if (browser.name === "Edge") console.log("Nếu Edge vẫn chạy nền, kiểm tra Startup boost trong edge://settings/system.");
-  console.log("Relay sẽ tiếp tục khi trình duyệt đã thoát. Nhấn Ctrl+C nếu muốn dừng.");
+  step("browser", "wait", `${browser.name} đang mở. Hãy lưu công việc rồi thoát hẳn ${browser.name} (có thể mở ${quitPage}). Relay sẽ tự tiếp tục.`);
+  if (!gui) console.log(`Lưu công việc rồi thoát hẳn ${browser.name}. Có thể mở ${quitPage} để thoát.`);
+  if (browser.name === "Edge") say("Nếu Edge vẫn chạy nền, kiểm tra Startup boost trong edge://settings/system.");
+  if (!gui) console.log("Relay sẽ tiếp tục khi trình duyệt đã thoát. Nhấn Ctrl+C nếu muốn dừng.");
   do {
     await delay(1500);
   } while (await browserIsRunning(browser));
@@ -386,32 +440,42 @@ async function updateBackground(mode, args = []) {
   const child = spawn(powershell, [
     "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(appDirectory, "windows-persistence.ps1"),
     "-Mode", mode, ...args
-  ], { stdio: "inherit" });
+  ], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  for (const stream of [child.stdout, child.stderr]) {
+    createInterface({ input: stream }).on("line", line => { if (line.trim()) say(line); });
+  }
+  // "exit", not "close": a process started by the script could keep the pipes open.
   const [status] = await once(child, "exit");
-  if (status !== 0) throw new Error("Không cập nhật được chế độ chạy nền. Xem thông báo ở trên.");
+  if (status !== 0) throw new Error(gui ? "Không cập nhật được chế độ chạy nền." : "Không cập nhật được chế độ chạy nền. Xem thông báo ở trên.");
 }
 
 async function chooseRelayMode(browser) {
   const current = readBackground();
-  const activeForBrowser = current?.browser === browser.name;
+  const activeForBrowser = Boolean(current); // the Windows proxy setting covers every browser
   const defaultChoice = activeForBrowser ? "2" : "1";
-  const launcher = browser.name === "Edge" ? "Open Roblox in Edge.cmd" : "Open Roblox.cmd";
-  console.log(`1. Theo phiên. Mở Roblox bằng ${launcher} khi cần.`);
-  console.log(`2. Luôn bật. Relay tự chạy khi đăng nhập Windows và áp dụng cho mọi hồ sơ ${browser.name} của tài khoản Windows này.`);
-  if (activeForBrowser) console.log(`Chế độ Luôn bật đang dùng cho ${browser.name}. Chọn 1 để tắt chế độ này.`);
   let choice;
-  do {
-    choice = (await ask(`Chọn 1 hoặc 2 [${defaultChoice}]: `)) || defaultChoice;
-  } while (choice !== "1" && choice !== "2");
+  step("mode", "wait", "Chọn cách chạy relay.");
+  if (gui) {
+    choice = String(await guiRequest("mode", { browser: browser.name, active: activeForBrowser, default: defaultChoice }));
+    if (choice !== "1" && choice !== "2") throw new Error("Lựa chọn chế độ không hợp lệ.");
+  } else {
+    const launcher = browser.name === "Edge" ? "Open Roblox in Edge.cmd" : "Open Roblox.cmd";
+    console.log(`1. Theo phiên. Mở Roblox bằng ${launcher} khi cần.`);
+    console.log(`2. Luôn bật. Relay tự chạy khi đăng nhập Windows và áp dụng cho mọi hồ sơ ${browser.name} của tài khoản Windows này.`);
+    if (activeForBrowser) console.log(`Chế độ Luôn bật đang dùng cho ${browser.name}. Chọn 1 để tắt chế độ này.`);
+    do {
+      choice = (await ask(`Chọn 1 hoặc 2 [${defaultChoice}]: `)) || defaultChoice;
+    } while (choice !== "1" && choice !== "2");
+  }
+  step("mode", "active", choice === "2" ? "Đang bật chế độ Luôn bật..." : "Đang lưu chế độ Theo phiên...");
 
   if (choice === "2") {
-    await updateBackground("Enable", [
-      "-Browser", browser.name, "-NodePath", process.execPath,
-      "-PacBase64", Buffer.from(pac).toString("base64")
-    ]);
-    console.log(`Đã bật relay lâu dài. Bạn có thể mở Roblox trực tiếp trong ${browser.name}. Dùng Disable Roblox Relay.cmd để tắt.`);
-  } else if (activeForBrowser) {
-    await updateBackground("Disable");
+    await updateBackground("Enable", ["-Browser", browser.name, "-NodePath", process.execPath]);
+    step("mode", "done", "Luôn bật: có thể mở Roblox trực tiếp trong trình duyệt.");
+    if (!gui) console.log(`Đã bật relay lâu dài. Bạn có thể mở Roblox trực tiếp trong ${browser.name}. Dùng Disable Roblox Relay.cmd để tắt.`);
+  } else {
+    if (activeForBrowser) await updateBackground("Disable");
+    step("mode", "done", "Theo phiên: relay chỉ chạy khi bạn mở Roblox từ app này.");
   }
 }
 
@@ -423,14 +487,15 @@ function launchBrowser(browser, args, detached = false) {
 
 async function openRoblox(browser) {
   const background = readBackground();
+  step("browser", "active", `Đang chuẩn bị mở ${browser.name}...`);
   if (background) {
     await updateBackground("Ensure");
-    const usesPolicy = background.browser === browser.name;
-    if (!usesPolicy) await waitForBrowserExit(browser);
-    const flags = usesPolicy ? [] : ["--proxy-pac-url=http://127.0.0.1:1081/roblox.pac"];
-    const child = launchBrowser(browser, flags, true);
+    // The Windows proxy setting already points every browser at the relay.
+    const child = launchBrowser(browser, [], true);
     await once(child, "spawn");
     child.unref();
+    step("browser", "done", `Đã mở Roblox trong ${browser.name}. Relay chạy nền, bạn có thể đóng app này.`);
+    emit({ type: "done", text: `Đã mở Roblox trong ${browser.name}.` });
     return;
   }
 
@@ -439,7 +504,8 @@ async function openRoblox(browser) {
   if (!listener.listening) await once(listener, "listening");
   try {
     const pacUrl = `http://127.0.0.1:${listener.address().port}/roblox.pac`;
-    console.log(`Đang mở ${browser.name}. Giữ cửa sổ này mở trong khi dùng Roblox.`);
+    step("browser", "running", `Đã mở Roblox trong ${browser.name}. Giữ app này mở trong khi chơi; đóng ${browser.name} là relay dừng.`);
+    if (!gui) console.log(`Đang mở ${browser.name}. Giữ cửa sổ này mở trong khi dùng Roblox.`);
     const child = launchBrowser(browser, [
       "--proxy-pac-url=" + pacUrl,
       "--disable-background-mode",
@@ -447,6 +513,8 @@ async function openRoblox(browser) {
     ]);
     const [status] = await once(child, "exit");
     if (status !== 0) throw new Error(`${browser.name} thoát với mã ${status ?? "không rõ"}.`);
+    step("browser", "done", `Đã đóng ${browser.name}. Relay đã dừng.`);
+    emit({ type: "done", text: `Đã đóng ${browser.name}, relay đã dừng.` });
   } finally {
     stopRelay();
   }
@@ -457,26 +525,40 @@ try {
   if (major < 22 || (major === 22 && minor < 19)) {
     throw new Error("Cài Node.js LTS từ phiên bản 22.19.0 trở lên.");
   }
-  const browser = findBrowser(process.argv[3] ?? "auto");
-  const mode = process.argv[2] ?? "open";
+  const browser = findBrowser(browserArg ?? "auto");
+  const mode = modeArg ?? "open";
   const configuring = mode === "setup" || mode === "join";
   const hasConfig = existsSync(relayConfigPath);
+  step("deps", "active", "Đang cài các gói cần dùng...");
   if (configuring || !hasConfig || !existsSync(join(appDirectory, "node_modules", "ws", "index.js"))) {
     await runNpm(["ci"], { cwd: appDirectory });
   }
+  step("deps", "done", "Các gói đã sẵn sàng.");
 
+  if (hasConfig || mode === "join") {
+    step("wrangler", "skip", "Không cần.");
+    step("cloudflare", "skip", "Không cần.");
+  }
   const config = hasConfig ? readRelayConfig() : await createConfig(mode === "join");
   if (hasConfig) {
+    step("deploy", "active", "Đang kiểm tra Worker...");
     await checkWorker(validateConfig(config.worker, config.key));
+    step("deploy", "done", "Worker đang chạy: " + config.worker);
   }
   if (configuring || config.windowsModePending) {
     await chooseRelayMode(browser);
     if (config.windowsModePending) finishFirstRun(config);
+  } else {
+    step("mode", "skip", readBackground() ? "Đang dùng chế độ Luôn bật." : "Đang dùng chế độ Theo phiên.");
   }
   await openRoblox(browser);
 } catch (error) {
   const message = error.code === "EADDRINUSE" ? "Relay đang chạy hoặc cổng đang bận. Đóng phiên relay trước rồi thử lại."
     : error.message;
-  console.error(message);
+  if (gui) emit({ type: "error", text: message });
+  else console.error(message);
   process.exitCode = 1;
+} finally {
+  // The GUI answer reader keeps stdin open, which would stop Node from exiting.
+  if (gui) process.stdin.destroy();
 }
