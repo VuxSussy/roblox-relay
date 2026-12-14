@@ -24,6 +24,18 @@ jobs:
       - run: for f in *.mjs; do node --check "$f"; done
         working-directory: app
 
+  macos:
+    name: macOS app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the app and shell scripts compile
+        run: |
+          osacompile -l JavaScript -o "$RUNNER_TEMP/gui.scpt" app/macos-gui.js
+          zsh -n "Roblox Relay.command"
+          zsh -n app/macos-bootstrap.sh
+          test -x "Roblox Relay.command" && test -x app/macos-bootstrap.sh
+
   windows:
     name: Windows scripts
     runs-on: windows-latest

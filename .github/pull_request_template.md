@@ -10,4 +10,9 @@
   - [ ] Theo phiên
   - [ ] Luôn bật / Tắt Luôn bật
   - [ ] Dùng Worker có sẵn
-- [ ] Không áp dụng (chỉ sửa tài liệu, macOS/Linux, ...)
+- [ ] Thử trên macOS (ghi rõ phiên bản):
+  - [ ] Cài bằng `Roblox Relay.command`
+  - [ ] Theo phiên (mở bằng vài trình duyệt, Dừng rồi kiểm tra proxy đã khôi phục)
+  - [ ] Luôn bật / Tắt Luôn bật
+  - [ ] Dùng Worker có sẵn
+- [ ] Không áp dụng (chỉ sửa tài liệu, Linux, ...)
