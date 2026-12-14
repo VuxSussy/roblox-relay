@@ -1,124 +1,153 @@
+<div align="center">
+
 # Roblox Web Relay
 
-Mở trang Roblox quốc tế bằng trình duyệt mà không cần cài hay bật VPN. Roblox Web Relay chuyển tiếp kết nối qua Cloudflare Workers.
+**Open the international Roblox website from Vietnam without a VPN.**
 
-Các phép đo trên mạng Viettel và FPT Telecom ghi nhận `www.roblox.com` bị chặn. Tại Việt Nam, Roblox cũng có bản phát hành chính thức của VNG. [Kết quả đo theo nhà mạng](https://vpnalert.com/tools/censorship-monitor/vietnam/roblox/), [Hỗ trợ Roblox - VNG](https://en.help.roblox.com/hc/vi/articles/27349697955220-C%C3%A2u-h%E1%BB%8Fi-th%C6%B0%E1%BB%9Dng-g%E1%BA%B7p-Roblox-Ph%C3%A1t-h%C3%A0nh-ch%C3%ADnh-th%E1%BB%A9c-VNG)
+[![CI](https://github.com/VuxSussy/roblox-relay/actions/workflows/ci.yml/badge.svg)](https://github.com/VuxSussy/roblox-relay/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+![Node.js](https://img.shields.io/badge/node-22.19%2B-339933)
 
-## Tốc độ khi mở web và khi chơi
+English · [Tiếng Việt](README.vi.md)
 
-- **Tải trang Roblox.** Kết nối HTTPS tới `roblox.com` và `rbxcdn.com` đi từ trình duyệt qua relay trên máy bạn, rồi tới Cloudflare Worker. Các trang khác, kể cả `create.roblox.com`, vẫn kết nối trực tiếp. Trang Roblox tải nhanh hay chậm tùy vào cả hai chặng từ máy bạn tới Cloudflare và từ Cloudflare tới Roblox.
-- **Vào game.** Relay chỉ chuyển tiếp kết nối web qua TCP. Roblox Player dùng đường mạng riêng để gửi dữ liệu trong game qua UDP. Ping và độ ổn định trong game vẫn phụ thuộc vào nhà mạng, chất lượng kết nối của bạn và máy chủ Roblox. [Hướng dẫn kết nối của Roblox](https://en.help.roblox.com/hc/en-us/articles/203312880-General-Connection-Problems)
+</div>
 
-Nếu trang Roblox đã tải mà bấm **Play** vẫn báo lỗi, hãy kiểm tra kết nối của Roblox Player. Các lệnh ở cuối trang chỉ kiểm tra đường tới trang web qua relay.
+The Roblox website is blocked in Vietnam. Roblox Web Relay solves that: it opens the international Roblox site in your browser without a VPN, by sending Roblox's web traffic through a Cloudflare Worker on your own free Cloudflare account.
 
-## Dùng với trình duyệt nào?
+## Features
 
-Trình duyệt nào dùng cài đặt proxy của hệ thống cũng được. Đây là cài đặt mặc định của Chrome, Edge, Cốc Cốc, Brave, Opera, Vivaldi, Arc, Safari, Firefox, Zen... App ghi địa chỉ `http://127.0.0.1:1081/roblox.pac` vào cài đặt proxy của Windows hoặc macOS. Tệp này chỉ đưa `roblox.com` và `rbxcdn.com` qua relay; các trang khác, kể cả `create.roblox.com`, vẫn kết nối trực tiếp.
+- **Desktop apps for Windows and macOS.** One double-click sets up Node.js, deploys the Worker and opens Roblox. The app shows each step as it runs.
+- **Works with your usual browser.** Chrome, Edge, Cốc Cốc, Brave, Opera, Vivaldi, Arc, Safari, Firefox and Zen all follow the system proxy setting by default. You don't need to quit the browser first.
+- **Only Roblox goes through the relay.** `roblox.com` and `rbxcdn.com` use the relay. `create.roblox.com` and all other sites connect directly.
+- **Your own Worker.** The relay runs on your Cloudflare account and checks a random key on every connection, so nobody else can use it.
+- **Two run modes.** *Per session* turns the relay on only while the app is open. *Always on* starts it when you log in.
+- **No admin rights.** The app changes the proxy setting for your user account only, and it refuses to overwrite a proxy that something else has set.
 
-Ô **Trình duyệt** trong app chỉ chọn trình duyệt sẽ mở Roblox khi bạn bấm **Mở Roblox**. Trong lúc relay chạy, các trình duyệt khác dùng cài đặt proxy của hệ thống cũng vào được Roblox, và không cần thoát trình duyệt trước.
+## How it works
 
-Trình duyệt **không** đi qua relay khi:
+```mermaid
+flowchart LR
+    B[Browser] -- "PAC file:<br/>Roblox hosts only" --> L["Local relay<br/>127.0.0.1:1081"]
+    B -- other sites --> I((Internet))
+    L -- "WebSocket<br/>+ relay key" --> W[Your Cloudflare Worker]
+    W -- TCP --> R[roblox.com / rbxcdn.com]
+```
 
-- Một tiện ích VPN hoặc proxy (ví dụ Urban VPN Proxy) đang điều khiển proxy của trình duyệt. Nhiều tiện ích VPN vẫn giữ quyền này cả khi đã tắt VPN; hãy tắt hẳn tiện ích trong `chrome://extensions` (hoặc trang tiện ích của trình duyệt).
-- Bạn đã đặt proxy riêng trong trình duyệt. Trong Firefox hoặc Zen, chọn **Use system proxy settings** trong **Settings → Network Settings**.
+The app points the system's automatic proxy configuration at `http://127.0.0.1:1081/roblox.pac`. That file tells the browser to send Roblox hosts to the local relay. The relay turns each HTTPS `CONNECT` into a WebSocket to your Worker, and the Worker opens the TCP connection to Roblox. TLS runs end to end between the browser and Roblox, so neither the relay nor the Worker can read the traffic.
 
-Khi mở Roblox, app kiểm tra Chrome, Edge, Cốc Cốc, Brave, Vivaldi, Arc, Firefox và Zen và ghi rõ trình duyệt nào sẽ không đi qua relay, kèm lý do. Sau khi sửa, tải lại trang Roblox.
+> [!NOTE]
+> The relay carries web traffic only. Roblox Player sends game data over its own UDP connections, so in-game ping and stability still depend on your ISP and the Roblox servers. If the website loads but **Play** fails, see Roblox's guide to [connection problems](https://en.help.roblox.com/hc/en-us/articles/203312880-General-Connection-Problems).
 
-## Windows
+## Installation
 
-1. Tạo tài khoản Cloudflare và xác nhận email nếu Cloudflare yêu cầu. [Đăng ký Cloudflare](https://dash.cloudflare.com/sign-up)
-2. Tải ZIP của dự án, chuột phải vào tệp ZIP và chọn **Giải nén tất cả** (Extract All). Đừng mở tệp ngay bên trong ZIP: nếu cửa sổ còn cột *Compressed size* hoặc nút *Giải nén tất cả* thì bạn vẫn đang ở trong ZIP.
-3. Trong thư mục vừa giải nén, nhấp đúp `Roblox Relay.cmd`. Cửa sổ **Roblox Relay** sẽ mở ra. Nếu Windows SmartScreen hỏi, chọn **More info → Run anyway**.
-4. Chọn trình duyệt rồi bấm **Cài đặt và mở Roblox**. Danh sách gồm các trình duyệt đã cài trên Windows; trình duyệt mặc định được chọn sẵn. App hiện từng bước kèm giải thích: chuẩn bị Node.js, cài gói, tải công cụ Cloudflare, đăng nhập Cloudflare, triển khai Worker, chọn chế độ chạy, mở Roblox.
-5. Khi trình duyệt mở trang Cloudflare, đăng nhập rồi bấm **Allow**. Nếu máy đã đăng nhập Cloudflare từ trước, app dùng lại phiên đó và bỏ qua bước này. Nếu bạn có nhiều tài khoản Cloudflare, app sẽ hỏi dùng tài khoản nào.
-6. Lần đầu, Worker mới có thể mất 1–3 phút mới hoạt động. App tự chờ và hiện số giây đã chờ.
-7. Chọn **Theo phiên** hoặc **Luôn bật** (xem bên dưới).
+You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) with a confirmed email address. The app's interface is in Vietnamese; the button names below give the English meaning in parentheses.
 
-Lần sau chỉ cần mở `Roblox Relay.cmd` và bấm **Mở Roblox**.
+### Windows
 
-Lần đầu chạy, app tải Node.js về `%LOCALAPPDATA%\RobloxWebRelay\Node` nếu máy chưa có bản phù hợp, rồi tải các gói cần dùng. Wrangler, công cụ triển khai của Cloudflare, được cài riêng vào `%LOCALAPPDATA%\RobloxWebRelay\wrangler-4.173.1`. Nếu tài khoản Cloudflare chưa có tên miền phụ `workers.dev`, app sẽ đăng ký tên miền phụ trước khi tạo khóa và triển khai Worker. Tệp `%LOCALAPPDATA%\RobloxWebRelay\relay.json` lưu địa chỉ Worker và khóa relay bên ngoài thư mục dự án. Relay hỗ trợ Windows 64-bit. [Bản Node.js hỗ trợ dài hạn](https://nodejs.org/dist/latest-v24.x/), [Tên miền phụ workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
+Requires 64-bit Windows.
 
-## macOS
+1. Download the project ZIP. Right-click it and choose **Extract All**. Don't run files from inside the ZIP.
+2. In the extracted folder, double-click `Roblox Relay.cmd`. If SmartScreen appears, choose **More info → Run anyway**.
+3. Pick a browser and click **Cài đặt và mở Roblox** (Set up and open Roblox).
+4. When Cloudflare opens in your browser, sign in and click **Allow**. If you have several Cloudflare accounts, the app asks which one to use.
+5. Choose a [run mode](#run-modes).
 
-Cần macOS 12 trở lên.
+A new Worker can take one to three minutes to come online. The app waits and shows the elapsed time. Next time, open `Roblox Relay.cmd` and click **Mở Roblox** (Open Roblox).
 
-1. Tạo tài khoản Cloudflare và xác nhận email nếu Cloudflare yêu cầu. [Đăng ký Cloudflare](https://dash.cloudflare.com/sign-up)
-2. Tải ZIP của dự án và nhấp đúp tệp ZIP để giải nén.
-3. Trong thư mục vừa giải nén, nhấp đúp `Roblox Relay.command`. Nếu macOS báo không mở được vì không kiểm tra được nhà phát triển, mở **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống và bấm **Vẫn mở** (Open Anyway), rồi nhấp đúp lại. Cách khác: mở Terminal, gõ `zsh` và một dấu cách, kéo tệp `Roblox Relay.command` vào cửa sổ Terminal rồi nhấn Return. [Hướng dẫn của Apple](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
-4. Tệp này cài app **Roblox Relay** vào `~/Applications` rồi mở app. Các tệp của app được chép vào `~/.config/roblox-relay/app`, nên sau đó bạn có thể xóa thư mục vừa tải về.
-5. Chọn trình duyệt rồi bấm **Cài đặt và mở Roblox**. Danh sách gồm các trình duyệt đã cài trên máy; trình duyệt mặc định được chọn sẵn. Các bước giống như trên Windows (bước 4–7 ở trên).
+### macOS
 
-Lần sau, mở **Roblox Relay** bằng Spotlight (⌘ Space) hoặc Launchpad và bấm **Mở Roblox**. Để cập nhật, thoát Roblox Relay (⌘Q), tải bản mới rồi mở `Roblox Relay.command` trong bản mới.
+macOS 12 or later.
 
-Nếu máy chưa có Node.js 22.19.0 trở lên, app tải Node.js LTS về `~/.config/roblox-relay/Node`. Wrangler được cài vào `~/.config/roblox-relay/wrangler-4.173.1`, còn địa chỉ Worker và khóa relay được lưu trong `~/.config/roblox-relay/relay.json`. Nếu bạn đã tạo tệp này bằng các lệnh ở mục [Chạy thủ công](#chạy-thủ-công-trên-linux-hoặc-macos), app dùng lại nó.
+1. Download the project ZIP and double-click it to extract.
+2. Double-click `Roblox Relay.command`. It installs **Roblox Relay** into `~/Applications` and opens it.
+3. Follow steps 3–5 from the Windows instructions.
 
-## Các nút trong app
+If macOS says it can't verify the developer, open **System Settings → Privacy & Security** and click **Open Anyway**, or run `zsh "Roblox Relay.command"` in Terminal. [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
 
-- **Mở Roblox**: chạy relay và mở Roblox trong trình duyệt đã chọn.
-- **Dừng**: dừng relay của phiên đang chạy và khôi phục cài đặt proxy.
-- **Đổi chế độ chạy**: chuyển giữa Theo phiên và Luôn bật, vẫn dùng Worker đã cài.
-- **Dùng Worker có sẵn...**: nhập địa chỉ Worker và khóa relay mà người khác đã cài, thay vì tạo Worker mới. Nếu máy đã có cấu hình, tệp cũ được đổi tên thành `relay.json.bak-...`.
-- **Tắt Luôn bật**: gỡ cài đặt proxy của hệ thống và tắt relay chạy nền.
+After that, open Roblox Relay from Spotlight or Launchpad. You can delete the downloaded folder, since the app keeps its own copy in `~/.config/roblox-relay/app`. To update, quit the app (⌘Q), download the new version and run its `Roblox Relay.command`.
 
-Bấm **Xem chi tiết** để xem nhật ký nếu có lỗi.
+### Linux
 
-### Theo phiên và Luôn bật
+There is no app for Linux yet. Follow the [manual setup](#manual-setup).
 
-**Theo phiên** (khuyên dùng): relay chỉ chạy khi bạn bấm **Mở Roblox** trong app. App bật cài đặt proxy của hệ thống trong lúc relay chạy; giữ app mở trong khi chơi. Khi bạn bấm **Dừng** hoặc đóng app, relay dừng và cài đặt proxy được trả lại như cũ. Nếu app bị tắt đột ngột (mất điện, buộc thoát), lần sau bấm **Mở Roblox**, app khôi phục cài đặt cũ trước khi chạy.
+## Usage
 
-**Luôn bật**: relay tự chạy khi bạn đăng nhập (Windows: lối tắt trong thư mục Startup; macOS: LaunchAgent `local.roblox-web-relay.background`) và cài đặt proxy luôn trỏ tới relay. Bạn mở Roblox trong trình duyệt như bình thường mà không cần mở app. Roblox Player cũng có thể đi qua relay nếu nó dùng cài đặt proxy của hệ thống.
+| Button | What it does |
+| --- | --- |
+| **Mở Roblox** (Open Roblox) | Starts the relay and opens Roblox in the selected browser. |
+| **Dừng** (Stop) | Stops the session and restores your proxy setting. |
+| **Đổi chế độ chạy** (Change run mode) | Switches between *Per session* and *Always on* using the same Worker. |
+| **Dùng Worker có sẵn...** (Use an existing Worker) | Connects to a Worker someone else deployed, using its URL and relay key. Your previous config is kept as `relay.json.bak-…`. |
+| **Tắt Luôn bật** (Turn off Always on) | Removes the background relay and restores your proxy setting. |
+| **Xem chi tiết** (Show details) | Shows the log. |
 
-Cài đặt proxy mà app thay đổi:
+### Run modes
 
-- **Windows**: mục **Use setup script** trong **Settings → Network & internet → Proxy**. Không cần quyền quản trị và trình duyệt không báo "được tổ chức quản lý".
-- **macOS**: **Cấu hình proxy tự động** của từng kết nối mạng trong **Cài đặt hệ thống → Mạng → (kết nối) → Chi tiết → Proxy**. App đổi cài đặt bằng lệnh `networksetup`; với tài khoản quản trị, macOS không hỏi mật khẩu. Sau khi tắt, ô địa chỉ có thể vẫn ghi `http://127.0.0.1:1081/roblox.pac` nhưng mục này đã tắt.
+**Per session** (recommended) runs the relay only while the app is open. When you click **Stop** or close the app, the proxy setting goes back to what it was. If the app is killed or the computer loses power, the app restores the old setting the next time you open Roblox.
 
-Nếu hệ thống đã dùng một proxy khác, hoặc trên Windows trình duyệt có chính sách proxy do quản trị viên đặt, app dừng và báo cho bạn thay vì ghi đè.
+**Always on** starts the relay when you log in: a Startup shortcut on Windows, or the LaunchAgent `local.roblox-web-relay.background` on macOS. You can open Roblox in any browser without opening the app.
 
-### Roblox tiếng Anh
+The setting the app changes:
 
-Roblox chọn ngôn ngữ trang theo ngôn ngữ của trình duyệt, nên trình duyệt tiếng Việt sẽ bị chuyển sang `roblox.com/vi`. Ô **Roblox tiếng Anh (bản quốc tế)** (bật sẵn) áp dụng cho trình duyệt nhân Chromium (Chrome, Edge, Cốc Cốc, Brave, Vivaldi, Arc): khi app mở trình duyệt, tiếng Anh được đặt lên đầu danh sách ngôn ngữ của hồ sơ trình duyệt; tiếng Việt vẫn ở sau. Các trang khác cũng sẽ ưu tiên tiếng Anh. Trình duyệt chỉ nhận cài đặt này khi nó **chưa mở**; nếu trình duyệt đang mở, app nhắc bạn thoát hẳn trình duyệt rồi bấm **Mở Roblox** lần nữa.
+- **Windows:** **Use setup script** in **Settings → Network & internet → Proxy**, for your account only.
+- **macOS:** **Automatic proxy configuration** for each network service in **System Settings → Network → (service) → Details → Proxies**, set with `networksetup`. After the app restores it, the URL field may still show the relay's address with the option turned off.
 
-Với Firefox, Zen và Safari, app không đổi được ngôn ngữ. Hãy đưa English lên đầu danh sách ngôn ngữ hiển thị trang trong cài đặt của trình duyệt (Safari dùng thứ tự ngôn ngữ của macOS). Muốn giữ nguyên ngôn ngữ, bỏ chọn ô này trước khi bấm **Mở Roblox**, và đổi lại thứ tự trong `chrome://settings/languages` hoặc `edge://settings/languages` nếu cần. Nếu đã đăng nhập, ngôn ngữ trong **Cài đặt tài khoản Roblox** cũng ảnh hưởng tới trang hiển thị.
+### Browsers that skip the relay
 
-## Chạy thủ công trên Linux hoặc macOS
+A browser ignores the system setting in two cases:
 
-Trên Linux chưa có app; bạn chạy relay bằng Terminal. Cách này cũng dùng được trên macOS nếu không muốn dùng app.
+- **A VPN or proxy extension controls its proxy**, for example Urban VPN Proxy. Many of these keep control even while the VPN is off. Disable the extension in `chrome://extensions`.
+- **The browser has its own proxy setting.** In Firefox or Zen, choose **Use system proxy settings** under **Settings → Network Settings**.
 
-### 1. Cài các gói cần thiết
+When you open Roblox, the app checks Chrome, Edge, Cốc Cốc, Brave, Vivaldi, Arc, Firefox and Zen and names any browser that will skip the relay in an orange note. Reload the Roblox tab after fixing it.
 
-Cài Node.js **22.19.0 trở lên** có kèm npm. Nếu bạn định tạo Worker mới, hãy đăng nhập Cloudflare và đảm bảo tài khoản đã có tên miền phụ `workers.dev` trong **Workers & Pages**. [Hướng dẫn của Cloudflare](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
+### English site
 
-Mở Terminal trong thư mục chứa `README.md` và chạy các lệnh dưới đây. Giữ Terminal ở thư mục `app` cho các bước tiếp theo.
+Roblox picks the page language from the browser, so a Vietnamese browser is redirected to `roblox.com/vi`. The **Roblox tiếng Anh** (English Roblox) checkbox, on by default, puts English first in the browser's language list when the app launches a Chromium browser (Chrome, Edge, Cốc Cốc, Brave, Vivaldi, Arc). This only works if the browser is not already running; the app tells you when you need to quit it first. Other sites will prefer English too, and you can change the order back in `chrome://settings/languages`.
+
+For Firefox, Zen and Safari, move English to the top of the language list yourself. Safari follows the macOS language order. If you are signed in, the language in your Roblox account settings also applies.
+
+## Manual setup
+
+Use this on Linux, or on macOS if you prefer the terminal. You need Node.js 22.19.0 or later with npm.
+
+<details>
+<summary><b>1. Install dependencies</b></summary>
+
+From the repository root:
 
 ```sh
 cd app
-node --version
 npm ci
 npm test
 ```
 
-### 2. Triển khai Worker
+</details>
 
-Nếu đã có địa chỉ Worker và khóa relay, chuyển thẳng đến bước 3.
+<details>
+<summary><b>2. Deploy the Worker</b></summary>
 
-Chạy lệnh đầu tiên và bấm **Allow** trong trình duyệt, rồi chạy lệnh thứ hai. Nếu tên `roblox-web-relay` đã được dùng trên tài khoản của bạn, chọn tên khác cho cả lệnh triển khai và lệnh lưu khóa ở bước 3.
+Skip this step if you already have a Worker URL and relay key. Your Cloudflare account needs a `workers.dev` subdomain, which you can create under **Workers & Pages**. [Cloudflare docs](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
 
 ```sh
 npx --yes wrangler@4.173.1 login
 npx --yes wrangler@4.173.1 deploy --name roblox-web-relay
 ```
 
-Sao chép địa chỉ HTTPS mà Wrangler in ra sau khi triển khai. Địa chỉ có dạng `https://roblox-web-relay.ten-mien-phu-cua-ban.workers.dev`. [Lệnh đăng nhập Wrangler](https://developers.cloudflare.com/workers/wrangler/commands/general/#login)
+Copy the `https://roblox-web-relay.<your-subdomain>.workers.dev` URL that Wrangler prints. If the name is taken on your account, pick another and use it in step 3 as well.
 
-### 3. Lưu khóa relay
+</details>
 
-Nếu dùng Worker có sẵn, lưu địa chỉ và khóa vào hai trường `worker` và `key` trong tệp `~/.config/roblox-relay/relay.json`. Chạy `chmod 600 ~/.config/roblox-relay/relay.json` rồi quay lại hướng dẫn dành cho trình duyệt của bạn.
+<details>
+<summary><b>3. Save the relay key</b></summary>
 
-Nếu vừa tạo Worker mới, thay địa chỉ mẫu ở dòng đầu bằng địa chỉ bạn vừa sao chép. Lệnh sẽ tạo một khóa ngẫu nhiên và lưu vào cùng tệp `~/.config/roblox-relay/relay.json`. Nếu tệp đã tồn tại, lệnh sẽ dừng để bạn giữ được cấu hình cũ.
+If you are using an existing Worker, put its URL and key in the `worker` and `key` fields of `~/.config/roblox-relay/relay.json`, run `chmod 600` on the file, and skip to step 4.
+
+Otherwise, replace the URL below with yours. The command writes a random key to `~/.config/roblox-relay/relay.json` and stops if the file already exists.
 
 ```sh
-node --input-type=module - 'https://roblox-web-relay.ten-mien-phu-cua-ban.workers.dev' <<'NODE'
+node --input-type=module - 'https://roblox-web-relay.your-subdomain.workers.dev' <<'NODE'
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -127,7 +156,7 @@ import { join } from 'node:path';
 const worker = new URL(process.argv[2]);
 if (worker.protocol !== 'https:' || !worker.hostname.endsWith('.workers.dev') ||
     worker.href !== worker.origin + '/') {
-  throw new Error('Hãy dùng URL HTTPS gốc của Worker trên workers.dev.');
+  throw new Error('Use the root HTTPS URL of a workers.dev Worker.');
 }
 const directory = join(homedir(), '.config', 'roblox-relay');
 mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -138,36 +167,42 @@ writeFileSync(join(directory, 'relay.json'), JSON.stringify({
 NODE
 ```
 
-Chạy lệnh dưới đây để gửi khóa vừa tạo lên Cloudflare dưới tên `RELAY_KEY`. Nếu bạn đặt tên Worker khác ở bước 2, hãy sửa tên trong lệnh cho khớp. [Cách Cloudflare lưu khóa](https://developers.cloudflare.com/workers/configuration/secrets/)
+Upload the key to Cloudflare as the `RELAY_KEY` secret. Change the Worker name if you used a different one. [How Cloudflare stores secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 ```sh
 node -e 'const fs = require("node:fs"); const path = require("node:path"); process.stdout.write(JSON.parse(fs.readFileSync(path.join(require("node:os").homedir(), ".config/roblox-relay/relay.json"), "utf8")).key)' |
   npx --yes wrangler@4.173.1 secret put RELAY_KEY --name roblox-web-relay
 ```
 
-Sau đó làm tiếp bước 4.
+</details>
 
-### 4. Chạy relay và trỏ trình duyệt tới relay
+<details>
+<summary><b>4. Run the relay</b></summary>
 
-Trong thư mục `app`, chạy `npm start` và giữ Terminal mở. Rồi cho trình duyệt dùng tệp cấu hình proxy `http://127.0.0.1:1081/roblox.pac`, theo một trong hai cách:
+In the `app` folder, run `npm start` and leave it running. Then point your browser at `http://127.0.0.1:1081/roblox.pac` in one of two ways:
 
-- **Cho các trình duyệt dùng proxy của hệ thống:** đặt địa chỉ trên làm cấu hình proxy tự động của hệ thống (GNOME: **Settings → Network → Network Proxy → Automatic**). Firefox và Zen dùng cài đặt này khi để **Use system proxy settings**.
-- **Cho một trình duyệt Firefox hoặc Zen:** mở **Settings** (Zen: `about:preferences`), tìm **Network Settings**, chọn **Automatic proxy configuration URL**, dán địa chỉ trên rồi lưu. [Hướng dẫn của Firefox](https://support.mozilla.org/en-US/kb/connection-settings-firefox)
+- **System-wide:** set it as the automatic proxy configuration URL. On GNOME, that's **Settings → Network → Network Proxy → Automatic**.
+- **Firefox or Zen only:** in **Settings → Network Settings**, choose **Automatic proxy configuration URL** and paste the address. [Firefox docs](https://support.mozilla.org/en-US/kb/connection-settings-firefox)
 
-Mở [Roblox](https://www.roblox.com/). Khi dùng xong, khôi phục cài đặt proxy rồi nhấn **Ctrl+C** trong Terminal.
+Open [roblox.com](https://www.roblox.com/). When you're done, undo the proxy setting and press **Ctrl+C**.
 
-Trên macOS, nếu Zen được cài trong `/Applications`, bạn cũng có thể chạy `./"Open Roblox in Zen.command"` trong thư mục `app` để mở Roblox bằng một hồ sơ Zen riêng mà không đổi cài đặt proxy của hệ thống.
+On macOS with Zen in `/Applications`, `./"Open Roblox in Zen.command"` opens Roblox in a separate Zen profile without touching the system setting.
 
-## Kiểm tra và xử lý lỗi
+</details>
 
-**Windows.** Giữ relay chạy (app đang chạy phiên Theo phiên, hoặc đã bật Luôn bật) và mở một cửa sổ Command Prompt. Lệnh đầu kiểm tra tệp cấu hình proxy. Lệnh sau in `Roblox OK` nếu máy chủ Roblox trả về mã HTTP dưới 400 qua proxy.
+## Where files are stored
 
-```bat
-curl.exe --noproxy "*" -fsS http://127.0.0.1:1081/roblox.pac
-curl.exe --noproxy "" --proxy http://127.0.0.1:1081 --max-time 20 -fsS -o NUL https://www.roblox.com/ && echo Roblox OK
-```
+| | Windows | macOS / Linux |
+| --- | --- | --- |
+| Worker URL and relay key | `%LOCALAPPDATA%\RobloxWebRelay\relay.json` | `~/.config/roblox-relay/relay.json` |
+| Node.js (downloaded only if missing) | `%LOCALAPPDATA%\RobloxWebRelay\Node` | `~/.config/roblox-relay/Node` |
+| Wrangler | `%LOCALAPPDATA%\RobloxWebRelay\wrangler-4.173.1` | `~/.config/roblox-relay/wrangler-4.173.1` |
 
-**macOS hoặc Linux.** Trong lúc relay chạy (app đang chạy phiên Theo phiên, đã bật Luôn bật, hoặc `npm start` đang chạy), mở một cửa sổ Terminal. Nếu lệnh đầu in `FindProxyForURL`, relay đã trả về tệp cấu hình proxy. Nếu lệnh sau in `CONNECT=200` và `HTTP=200`, Roblox đã trả về trang qua relay.
+The app downloads the [Node.js LTS release](https://nodejs.org/dist/latest-v24.x/) and checks its SHA-256 before using it.
+
+## Troubleshooting
+
+Check the relay while it is running. The first command should print `FindProxyForURL`. The second should print `CONNECT=200 HTTP=200`.
 
 ```sh
 curl --noproxy '*' -fsS http://127.0.0.1:1081/roblox.pac
@@ -176,22 +211,32 @@ curl --noproxy '' --proxy http://127.0.0.1:1081 --max-time 20 \
   https://www.roblox.com/
 ```
 
-| Dấu hiệu | Cách kiểm tra |
+On Windows, run these in Command Prompt instead. The second prints `Roblox OK` on success.
+
+```bat
+curl.exe --noproxy "*" -fsS http://127.0.0.1:1081/roblox.pac
+curl.exe --noproxy "" --proxy http://127.0.0.1:1081 --max-time 20 -fsS -o NUL https://www.roblox.com/ && echo Roblox OK
+```
+
+| Problem | Fix |
 | --- | --- |
-| `Khong tim thay thu muc "app"` | Bạn đang mở tệp bên trong ZIP. Chọn **Giải nén tất cả**, rồi nhấp đúp `Roblox Relay.cmd` trong thư mục vừa giải nén. |
-| macOS không cho mở `Roblox Relay.command` | Mở **Cài đặt hệ thống → Quyền riêng tư & Bảo mật** và bấm **Vẫn mở**, hoặc chạy `zsh "Roblox Relay.command"` trong Terminal (xem mục [macOS](#macos)). |
-| App macOS báo không tìm thấy các tệp của app | Mở lại `Roblox Relay.command` trong thư mục đã tải về để cài lại. |
-| `Relay config missing` | Mở lại app và bấm **Cài đặt và mở Roblox**. Khi chạy thủ công, xem lại bước **Lưu khóa relay**. |
-| Cloudflare yêu cầu xác nhận email hoặc cấp quyền | Làm theo yêu cầu trong trình duyệt rồi chạy lại tệp mở Roblox. |
-| Worker dùng chung trả `404` sau khi đổi khóa | Trong app, bấm **Dùng Worker có sẵn...** và nhập khóa mới. |
-| Worker mới trả `404` hoặc app báo Worker chưa trả lời sau 3 phút | Worker đã triển khai nhưng chưa tới mọi máy chủ Cloudflare. Chờ vài phút rồi bấm lại **Cài đặt và mở Roblox**; app dùng lại Worker cũ, không tạo Worker mới. |
-| App báo hệ thống đã dùng proxy khác | Tắt proxy đó trong **Settings → Network & internet → Proxy** (Windows) hoặc **Cài đặt hệ thống → Mạng → (kết nối) → Chi tiết → Proxy** (macOS), rồi thử lại. |
-| Relay đang chạy nhưng một trình duyệt vẫn không vào được Roblox | Xem thông báo màu cam trong app: trình duyệt đó có tiện ích VPN/proxy đang điều khiển proxy, hoặc có cài đặt proxy riêng (xem [Dùng với trình duyệt nào?](#dùng-với-trình-duyệt-nào)). Sửa xong thì tải lại trang. |
-| `Không tải được Wrangler` hoặc lỗi `EBUSY`/`EPERM`/`EFTYPE` khi cài | Relay tải Wrangler vào `%LOCALAPPDATA%\RobloxWebRelay\wrangler-4.173.1` và không chạy tệp `.exe` nào của nó. Nếu vẫn lỗi, xóa thư mục đó, tạm cho phép `%LOCALAPPDATA%\RobloxWebRelay` trong phần mềm diệt virus rồi chạy lại. |
-| `EADDRINUSE` hoặc `cổng 1081 đang bận` | Đóng phiên relay khác đang dùng cổng `1081` (một cửa sổ app khác, `npm start`, `Open Roblox in Zen.command`) rồi thử lại. |
-| Tải được tệp cấu hình proxy nhưng CONNECT trả `502` | Kiểm tra địa chỉ Worker và khóa relay. Nếu cả hai đều đúng, kiểm tra kết nối từ Worker tới Roblox. [Giới hạn TCP của Cloudflare Workers](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/#considerations) |
-| CONNECT trả `200` nhưng HTTP khác `200` | Relay đã mở được kết nối. Xem mã HTTP và nội dung phản hồi để biết Roblox trả về gì. |
+| `Khong tim thay thu muc "app"` | You are running the file from inside the ZIP. Extract it first. |
+| macOS won't open `Roblox Relay.command` | Click **Open Anyway** in **System Settings → Privacy & Security**, or run `zsh "Roblox Relay.command"`. |
+| The macOS app can't find its files | Run `Roblox Relay.command` from the downloaded folder again. |
+| `Relay config missing` | Click **Cài đặt và mở Roblox** in the app. For manual setup, repeat [step 3](#manual-setup). |
+| A new Worker returns `404`, or the app gives up after 3 minutes | The Worker hasn't reached every Cloudflare server yet. Wait a few minutes and click **Cài đặt và mở Roblox** again; the app reuses the same Worker. |
+| A shared Worker returns `404` after its key changed | Click **Dùng Worker có sẵn...** and enter the new key. |
+| The app says another proxy is in use | Turn that proxy off in your system's network settings and try again. |
+| One browser still can't reach Roblox | Read the orange note in the app and see [Browsers that skip the relay](#browsers-that-skip-the-relay). |
+| `EADDRINUSE` or port 1081 busy | Close the other relay using port 1081 (another app window, `npm start` or `Open Roblox in Zen.command`). |
+| `EBUSY`, `EPERM` or `EFTYPE` while installing Wrangler | Delete `%LOCALAPPDATA%\RobloxWebRelay\wrangler-4.173.1`, allow `%LOCALAPPDATA%\RobloxWebRelay` in your antivirus and try again. |
+| `CONNECT` returns `502` | Check the Worker URL and key. If both are right, the Worker can't reach Roblox; see [Workers TCP limits](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/#considerations). |
+| `CONNECT` is `200` but `HTTP` isn't | The tunnel works. The HTTP status and body show what Roblox returned. |
 
-## Đóng góp và giấy phép
+## Contributing
 
-Mọi người đều có thể báo lỗi qua Issues và gửi pull request. Xem [CONTRIBUTING.md](CONTRIBUTING.md) để biết cách chạy, kiểm tra và gửi thay đổi. Dự án phát hành theo [giấy phép MIT](LICENSE).
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run the tests and what to check before sending a change.
+
+## License
+
+[MIT](LICENSE)
