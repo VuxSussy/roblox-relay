@@ -66,6 +66,10 @@ $browserBox.DropDownStyle = 'DropDownList'
 [void] $browserBox.Items.Add('Tự động (Chrome, nếu không có thì Edge)')
 [void] $browserBox.Items.Add('Microsoft Edge')
 $browserBox.SelectedIndex = 0
+$englishBox = New-Control CheckBox 460 96 240 26 'Roblox tiếng Anh (bản quốc tế)'
+$englishBox.Checked = $true
+$tip = New-Object Windows.Forms.ToolTip
+$tip.SetToolTip($englishBox, 'Đặt tiếng Anh lên đầu danh sách ngôn ngữ của trình duyệt để Roblox không chuyển sang roblox.com/vi. Tiếng Việt vẫn được giữ ở sau.')
 
 $btnOpen = New-Control Button 20 135 190 42 'Mở Roblox'
 $btnOpen.Font = $bold
@@ -118,7 +122,7 @@ $log.ScrollBars = 'Vertical'
 $log.Font = New-Object Drawing.Font('Consolas', 9)
 $log.Visible = $false
 
-$form.Controls.AddRange(@($title, $status, $browserLabel, $browserBox, $btnOpen, $btnSetup, $btnJoin, $btnDisable,
+$form.Controls.AddRange(@($title, $status, $browserLabel, $browserBox, $englishBox, $btnOpen, $btnSetup, $btnJoin, $btnDisable,
   $stepsBox, $message, $btnLog, $btnStop, $log))
 
 $timer = New-Object Windows.Forms.Timer
@@ -179,6 +183,7 @@ function Set-Busy([bool] $busy) {
   $btnOpen.Enabled = -not $busy
   $btnJoin.Enabled = -not $busy
   $browserBox.Enabled = -not $busy
+  $englishBox.Enabled = -not $busy
   $btnStop.Visible = $busy
   if (-not $busy) { Update-Status } else { $btnSetup.Enabled = $false; $btnDisable.Enabled = $false }
 }
@@ -437,7 +442,7 @@ function Start-Relay {
   $script:errorText = $null
   $script:doneText = $null
   $relay = Join-Path $appDir 'windows-relay.mjs'
-  Start-Child $script:node ('"' + $relay + '" ' + $script:action + ' ' + (Get-Browser) + ' --gui') 'relay'
+  Start-Child $script:node ('"' + $relay + '" ' + $script:action + ' ' + (Get-Browser) + ' --gui' + $(if ($englishBox.Checked) { '' } else { ' --keep-language' })) 'relay'
 }
 
 function Start-Action($action) {

@@ -20,7 +20,11 @@ const runFile = promisify(execFile);
 // --gui: the WinForms app (app/gui.ps1) runs this script. Progress goes to stdout
 // as "@@relay {json}" lines; answers to questions come back as JSON lines on stdin.
 const gui = process.argv.includes("--gui");
-const [modeArg, browserArg] = process.argv.slice(2).filter(arg => arg !== "--gui");
+const [modeArg, browserArg] = process.argv.slice(2).filter(arg => !arg.startsWith("--"));
+// Roblox picks the page language (www.roblox.com/vi/...) from the browser's
+// Accept-Language header on every request; put English first so the
+// international English site opens. Chrome/Edge save this list in the profile.
+const englishRoblox = !process.argv.includes("--keep-language");
 const childStdin = gui ? "ignore" : "inherit";
 let guiAnswers;
 
@@ -479,8 +483,9 @@ async function chooseRelayMode(browser) {
 }
 
 function launchBrowser(browser, args, detached = false) {
+  const language = englishRoblox ? ["--accept-lang=en-US,en,vi-VN,vi"] : [];
   return spawn(browser.executable, [
-    ...currentProfileArgs(browser), ...args, "--new-window", robloxUrl
+    ...currentProfileArgs(browser), ...language, ...args, "--new-window", robloxUrl
   ], { stdio: "ignore", detached });
 }
 

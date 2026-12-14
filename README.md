@@ -21,7 +21,9 @@ Nếu trang Roblox đã tải mà bấm **Play** vẫn báo lỗi, hãy kiểm t
 6. Lần đầu, Worker mới có thể mất 1–3 phút mới hoạt động. App tự chờ và hiện số giây đã chờ.
 7. Chọn **Theo phiên** hoặc **Luôn bật** (xem bên dưới). Roblox sẽ mở trong hồ sơ trình duyệt bạn dùng gần nhất.
 
-Lần sau chỉ cần mở `Roblox Relay.cmd` và bấm **Mở Roblox**. Bấm **Xem chi tiết** để xem nhật ký nếu có lỗi.
+Lần sau chỉ cần mở `Roblox Relay.cmd` và bấm **Mở Roblox**.
+
+Roblox chọn ngôn ngữ trang theo ngôn ngữ của trình duyệt, nên trình duyệt tiếng Việt sẽ bị chuyển sang `roblox.com/vi`. Ô **Roblox tiếng Anh (bản quốc tế)** (bật sẵn) đặt tiếng Anh lên đầu danh sách ngôn ngữ của hồ sơ trình duyệt khi app mở Roblox; tiếng Việt vẫn ở sau. Các trang khác cũng sẽ ưu tiên tiếng Anh. Muốn giữ nguyên, bỏ chọn ô này trước khi bấm **Mở Roblox**, và đổi lại thứ tự trong `chrome://settings/languages` hoặc `edge://settings/languages` nếu cần. Nếu đã đăng nhập, ngôn ngữ trong **Cài đặt tài khoản Roblox** cũng ảnh hưởng tới trang hiển thị. Bấm **Xem chi tiết** để xem nhật ký nếu có lỗi.
 
 Các nút khác trong app:
 
