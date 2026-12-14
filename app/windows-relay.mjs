@@ -459,8 +459,7 @@ async function chooseRelayMode(browser) {
     choice = String(await guiRequest("mode", { browser: browser.name, active: activeForBrowser, default: defaultChoice }));
     if (choice !== "1" && choice !== "2") throw new Error("Lựa chọn chế độ không hợp lệ.");
   } else {
-    const launcher = browser.name === "Edge" ? "Open Roblox in Edge.cmd" : "Open Roblox.cmd";
-    console.log(`1. Theo phiên. Mở Roblox bằng ${launcher} khi cần.`);
+    console.log("1. Theo phiên. Mở Roblox bằng Roblox Relay.cmd khi cần.");
     console.log(`2. Luôn bật. Relay tự chạy khi đăng nhập Windows và áp dụng cho mọi hồ sơ ${browser.name} của tài khoản Windows này.`);
     if (activeForBrowser) console.log(`Chế độ Luôn bật đang dùng cho ${browser.name}. Chọn 1 để tắt chế độ này.`);
     do {
@@ -472,7 +471,7 @@ async function chooseRelayMode(browser) {
   if (choice === "2") {
     await updateBackground("Enable", ["-Browser", browser.name, "-NodePath", process.execPath]);
     step("mode", "done", "Luôn bật: có thể mở Roblox trực tiếp trong trình duyệt.");
-    if (!gui) console.log(`Đã bật relay lâu dài. Bạn có thể mở Roblox trực tiếp trong ${browser.name}. Dùng Disable Roblox Relay.cmd để tắt.`);
+    if (!gui) console.log(`Đã bật relay lâu dài. Bạn có thể mở Roblox trực tiếp trong ${browser.name}. Dùng nút Tắt Luôn bật trong Roblox Relay.cmd để tắt.`);
   } else {
     if (activeForBrowser) await updateBackground("Disable");
     step("mode", "done", "Theo phiên: relay chỉ chạy khi bạn mở Roblox từ app này.");

@@ -20,7 +20,6 @@ Cảm ơn bạn muốn góp sức! Mọi thay đổi được nhận qua **pull 
 | `app/bridge.mjs` | Relay chạy trên máy: phục vụ tệp PAC và chuyển kết nối CONNECT qua WebSocket tới Worker. |
 | `app/worker.mjs` | Cloudflare Worker: mở kết nối TCP tới Roblox. |
 | `app/hosts.mjs` | Danh sách tên miền đi qua relay, dùng chung cho Worker, relay và tệp PAC. |
-| `Open Roblox.cmd`, `Setup Roblox Relay.cmd`, ... | Cách dùng cũ bằng dòng lệnh, vẫn được hỗ trợ. |
 
 ### Giao thức giữa app và Node
 
