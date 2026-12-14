@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
@@ -12,7 +12,7 @@ import { pac } from "./hosts.mjs";
 import { readRelayConfig, relayConfigDirectory, relayConfigPath } from "./relay-config.mjs";
 
 const appDirectory = fileURLToPath(new URL(".", import.meta.url));
-const wrangler = ["exec", "--yes", "--package=wrangler@4.173.1", "--", "wrangler"];
+const wranglerVersion = "4.173.1";
 const robloxUrl = "https://www.roblox.com/";
 const deploymentPath = join(relayConfigDirectory, "deployment.json");
 const backgroundPath = join(relayConfigDirectory, "background.json");
@@ -76,6 +76,65 @@ async function runNpm(args, options, capture = false) {
   return output;
 }
 
+const wranglerDirectory = join(relayConfigDirectory, "wrangler-" + wranglerVersion);
+const wranglerCli = join(wranglerDirectory, "node_modules", "wrangler", "bin", "wrangler.js");
+const wranglerReady = join(wranglerDirectory, "installed.ok");
+
+// Wrangler is installed into its own folder instead of the shared npx cache.
+// Lifecycle scripts are skipped: the esbuild/workerd postinstall checks run
+// native .exe files, which Windows security features or antivirus can lock or
+// block, and an interrupted run leaves the npx cache broken. Deploying with
+// --no-bundle means none of those executables are needed.
+async function ensureWrangler() {
+  if (existsSync(wranglerReady) && existsSync(wranglerCli)) return;
+  console.log("Đang tải Wrangler (công cụ triển khai của Cloudflare)...");
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      rmSync(wranglerDirectory, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+      mkdirSync(wranglerDirectory, { recursive: true });
+      writeFileSync(join(wranglerDirectory, "package.json"), '{"private":true}\n');
+      await runNpm(["install", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error",
+        "--prefer-online", "wrangler@" + wranglerVersion], { cwd: wranglerDirectory });
+      await runWrangler(["--version"], { cwd: wranglerDirectory }, true);
+      writeFileSync(wranglerReady, wranglerVersion + "\n");
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 3) {
+        console.log(`Tải Wrangler chưa thành công (lần ${attempt}/3), đang thử lại...`);
+        await delay(3000);
+      }
+    }
+  }
+  throw new Error("Không tải được Wrangler. Kiểm tra kết nối mạng, tạm cho phép thư mục " +
+    relayConfigDirectory + " trong phần mềm diệt virus, rồi chạy lại. (" + lastError.message + ")");
+}
+
+async function runWrangler(args, options, capture = false, quiet = false) {
+  const stdio = capture ? ["ignore", "pipe", quiet ? "ignore" : "inherit"] : "inherit";
+  const child = spawn(process.execPath, [wranglerCli, ...args], { ...options, stdio });
+  const completed = once(child, "close");
+  let output = "";
+  if (capture) {
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", chunk => { output += chunk; });
+  }
+  const [status] = await completed;
+  if (status !== 0) throw new Error(`Lệnh Wrangler thất bại (mã thoát ${status ?? "không rõ"}).`);
+  return output;
+}
+
+function removeStaleDeployFolders() {
+  let entries = [];
+  try { entries = readdirSync(relayConfigDirectory); } catch {}
+  for (const entry of entries) {
+    if (/^deploy-[A-Za-z0-9]{6}$/.test(entry)) {
+      try { rmSync(join(relayConfigDirectory, entry), { recursive: true, force: true, maxRetries: 3 }); } catch {}
+    }
+  }
+}
+
 function writePrivateJson(path, data) {
   writeFileSync(path, JSON.stringify(data, null, 2) + "\n", { flag: "wx", mode: 0o600 });
 }
@@ -94,25 +153,36 @@ async function cloudflareRequest(token, path, body) {
   throw new Error(`Cloudflare trả HTTP ${response.status} (mã ${data.errors?.map(error => error.code).join(", ") || "không rõ"}).`);
 }
 
-async function prepareCloudflare(cwd, savedAccountId) {
-  const env = { ...process.env, WRANGLER_HIDE_BANNER: "true", WRANGLER_SEND_METRICS: "false" };
-  for (const name of ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN", "CLOUDFLARE_API_KEY", "CF_API_KEY",
-    "CLOUDFLARE_EMAIL", "CF_EMAIL", "CLOUDFLARE_ACCOUNT_ID", "CF_ACCOUNT_ID"]) {
-    delete env[name];
+// Returns the token of a Wrangler login already saved on this machine, refreshed
+// if expired, or null when there is none or it cannot list accounts.
+async function existingCloudflareToken(cwd, env) {
+  try {
+    const credentials = JSON.parse(await runWrangler(["auth", "token", "--json"], { cwd, env }, true, true));
+    if (credentials?.type !== "oauth" || !credentials.token) return null;
+    await cloudflareRequest(credentials.token, "/accounts?per_page=50");
+    return credentials.token;
+  } catch {
+    return null;
   }
+}
+
+async function loginToCloudflare(cwd, env) {
   console.log("Hãy đăng nhập và chọn Allow trong cửa sổ Cloudflare.");
-  await runNpm([...wrangler, "login", "--scopes", "account:read", "user:read", "workers_scripts:write"], { cwd, env });
+  await runWrangler(["login", "--scopes", "account:read", "user:read", "workers_scripts:write"], { cwd, env });
   let credentials;
   try {
-    credentials = JSON.parse(await runNpm([...wrangler, "auth", "token", "--json"], { cwd, env }, true));
+    credentials = JSON.parse(await runWrangler(["auth", "token", "--json"], { cwd, env }, true));
   } catch {
     throw new Error("Không đọc được phiên Cloudflare từ Wrangler. Chạy lại Setup và chấp thuận đăng nhập.");
   }
   if (credentials?.type !== "oauth" || !credentials.token) {
     throw new Error("Wrangler chưa xác nhận phiên đăng nhập Cloudflare.");
   }
+  return credentials.token;
+}
 
-  const accounts = await cloudflareRequest(credentials.token, "/accounts?per_page=50");
+async function prepareAccount(token, savedAccountId) {
+  const accounts = await cloudflareRequest(token, "/accounts?per_page=50");
   let account = savedAccountId ? accounts.find(entry => entry.id === savedAccountId) : accounts[0];
   if (!savedAccountId && accounts.length > 1) {
     accounts.forEach((entry, index) => console.log(`${index + 1}. ${entry.name}`));
@@ -123,13 +193,35 @@ async function prepareCloudflare(cwd, savedAccountId) {
   }
 
   const endpoint = `/accounts/${account.id}/workers/subdomain`;
-  const current = await cloudflareRequest(credentials.token, endpoint);
+  const current = await cloudflareRequest(token, endpoint);
   if (!current?.subdomain) {
     const suffix = createHash("sha256").update(account.id).digest("hex").slice(0, 16);
     const subdomain = "web-relay-" + suffix;
-    await cloudflareRequest(credentials.token, endpoint, { subdomain });
+    await cloudflareRequest(token, endpoint, { subdomain });
   }
-  return { accountId: account.id, env };
+  return account.id;
+}
+
+// Reuses a saved Wrangler login when it works; otherwise (or with forceLogin)
+// opens the Cloudflare consent page. `reused` tells the caller a later failure
+// may just mean the saved login lacks a permission, so a fresh login can help.
+async function prepareCloudflare(cwd, savedAccountId, forceLogin = false) {
+  const env = { ...process.env, WRANGLER_HIDE_BANNER: "true", WRANGLER_SEND_METRICS: "false" };
+  for (const name of ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN", "CLOUDFLARE_API_KEY", "CF_API_KEY",
+    "CLOUDFLARE_EMAIL", "CF_EMAIL", "CLOUDFLARE_ACCOUNT_ID", "CF_ACCOUNT_ID"]) {
+    delete env[name];
+  }
+  const saved = forceLogin ? null : await existingCloudflareToken(cwd, env);
+  if (saved) {
+    console.log("Đang dùng phiên đăng nhập Cloudflare có sẵn trên máy.");
+    try {
+      return { accountId: await prepareAccount(saved, savedAccountId), env, reused: true };
+    } catch (error) {
+      console.log(`Phiên có sẵn chưa dùng được (${error.message}). Cần đăng nhập lại.`);
+    }
+  }
+  const token = await loginToCloudflare(cwd, env);
+  return { accountId: await prepareAccount(token, savedAccountId), env, reused: false };
 }
 
 async function deployWorker() {
@@ -145,22 +237,39 @@ async function deployWorker() {
     throw new Error("Tệp deployment.json không hợp lệ.");
   }
 
+  removeStaleDeployFolders();
+  await ensureWrangler();
   const cwd = mkdtempSync(join(relayConfigDirectory, "deploy-"));
   const output = join(cwd, "result.jsonl");
   try {
-    for (const file of ["wrangler.jsonc", "worker.mjs", "hosts.mjs"]) {
-      copyFileSync(join(appDirectory, file), join(cwd, file));
-    }
+    copyFileSync(join(appDirectory, "wrangler.jsonc"), join(cwd, "wrangler.jsonc"));
+    // --no-bundle uploads only the entry file, so inline hosts.mjs into it.
+    const hostsImport = /^import \{ robloxHost \} from "\.\/hosts\.mjs";\r?\n/m;
+    const workerSource = readFileSync(join(appDirectory, "worker.mjs"), "utf8");
+    if (!hostsImport.test(workerSource)) throw new Error("worker.mjs không đúng định dạng mong đợi.");
+    writeFileSync(join(cwd, "worker.mjs"),
+      // Extra named exports (like the PAC string) make the Workers runtime reject the script.
+      readFileSync(join(appDirectory, "hosts.mjs"), "utf8").replace(/^export /gm, "") + "\n" + workerSource.replace(hostsImport, ""));
     writePrivateJson(join(cwd, "secret.json"), { RELAY_KEY: key });
-    const { accountId, env } = await prepareCloudflare(cwd, savedAccountId);
+    let { accountId, env, reused } = await prepareCloudflare(cwd, savedAccountId);
     if (!savedAccountId) {
       const pending = join(cwd, "deployment.json");
       writePrivateJson(pending, { name, key, accountId });
       renameSync(pending, deploymentPath);
     }
-    await runNpm([...wrangler, "deploy", "--name", name, "--secrets-file", "secret.json"], {
+    // --no-bundle uploads worker.mjs as-is, so esbuild.exe never runs.
+    const deploy = () => runWrangler(["deploy", "--no-bundle", "--name", name, "--secrets-file", "secret.json"], {
       cwd, env: { ...env, CLOUDFLARE_ACCOUNT_ID: accountId, WRANGLER_OUTPUT_FILE_PATH: output }
     });
+    try {
+      await deploy();
+    } catch (error) {
+      if (!reused) throw error;
+      // The saved login may lack permission to deploy Workers: log in once and retry.
+      console.log("Triển khai bằng phiên có sẵn chưa thành công. Cần đăng nhập lại để cấp quyền.");
+      ({ accountId, env } = await prepareCloudflare(cwd, accountId, true));
+      await deploy();
+    }
     const records = readFileSync(output, "utf8").trim().split("\n").map(line => JSON.parse(line));
     const targets = records.findLast(record => record.type === "deploy" && record.worker_name === name)?.targets ?? [];
     const worker = targets.find(target => /^https:\/\/[a-z0-9.-]+\.workers\.dev\/?$/i.test(target));
