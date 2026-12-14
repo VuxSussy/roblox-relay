@@ -2,8 +2,8 @@ param(
   [Parameter(Mandatory = $true)]
   [ValidateSet('setup', 'open', 'join', 'node')]
   [string] $Mode,
-  [ValidateSet('auto', 'edge')]
-  [string] $Browser = 'auto'
+  # 'default' or the full path of a browser's .exe.
+  [string] $Browser = 'default'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -69,7 +69,7 @@ try {
   }
   $env:Path = (Split-Path $node) + ';' + $env:Path
   $env:ROBLOX_RELAY_WINDOWS_SESSION = [Diagnostics.Process]::GetCurrentProcess().SessionId.ToString()
-  & $node (Join-Path $PSScriptRoot 'windows-relay.mjs') $Mode $Browser
+  & $node (Join-Path $PSScriptRoot 'relay-app.mjs') $Mode ('--browser=' + $Browser)
   exit $LASTEXITCODE
 } catch {
   Write-Host $_.Exception.Message -ForegroundColor Red

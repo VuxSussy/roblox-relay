@@ -1,9 +1,8 @@
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('Enable', 'Disable', 'Ensure', 'Run')]
+  [ValidateSet('Enable', 'Disable', 'Ensure', 'Run', 'SessionOn', 'SessionOff')]
   [string] $Mode,
-  # Kept for callers that still pass it; the setting now applies to every browser.
-  [ValidateSet('Chrome', 'Edge')]
+  # Ignored; kept for callers that still pass it. The setting applies to every browser.
   [string] $Browser,
   [string] $NodePath
 )
@@ -11,6 +10,8 @@ param(
 # "Always on" mode: a background relay starts at sign-in, and the Windows proxy
 # setting (Internet Settings > AutoConfigURL, writable without admin rights)
 # points at its PAC file, so only roblox.com and rbxcdn.com go through the relay.
+# Session mode (SessionOn/SessionOff) sets the same proxy setting only while the
+# app runs the relay, so every browser that follows the Windows setting uses it.
 # Browser policy keys under HKCU\Software\Policies need an elevated admin, so
 # they are not used.
 $ErrorActionPreference = 'Stop'
@@ -98,10 +99,10 @@ function Send-ProxyChanged {
 function Assert-ProxyAvailable {
   $settings = Get-ItemProperty -LiteralPath $internetSettings -ErrorAction SilentlyContinue
   if ($settings.AutoConfigURL -and $settings.AutoConfigURL -ne $pacUrl) {
-    throw 'Windows already uses a proxy setup script (' + $settings.AutoConfigURL + '). Turn it off in Settings > Network & internet > Proxy, or use the session mode.'
+    throw 'Windows already uses a proxy setup script (' + $settings.AutoConfigURL + '). Turn it off in Settings > Network & internet > Proxy, then try again.'
   }
   if ($settings.ProxyEnable -eq 1) {
-    throw 'Windows already uses a manual proxy server. Turn it off in Settings > Network & internet > Proxy, or use the session mode.'
+    throw 'Windows already uses a manual proxy server. Turn it off in Settings > Network & internet > Proxy, then try again.'
   }
   # A browser proxy policy would override the Windows setting.
   foreach ($root in @('HKCU', 'HKLM')) {
@@ -111,7 +112,7 @@ function Assert-ProxyAvailable {
         if (-not (Test-Path -LiteralPath $path)) { continue }
         $names = (Get-Item -LiteralPath $path).GetValueNames()
         if (@('ProxySettings', 'ProxyMode', 'ProxyServerMode', 'ProxyServer', 'ProxyPacUrl') | Where-Object { $names -contains $_ }) {
-          throw 'A browser on this PC has a proxy policy set by an administrator. Use the session mode instead.'
+          throw 'A browser on this PC has a proxy policy set by an administrator, which would override the Windows proxy setting.'
         }
       }
     }
@@ -151,6 +152,16 @@ try {
   $lock = [IO.File]::Open((Join-Path $relayHome 'background.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
   try {
     $state = Read-State
+    if ($Mode -eq 'SessionOn') {
+      Assert-ProxyAvailable
+      Set-SystemProxy $true
+      exit 0
+    }
+    if ($Mode -eq 'SessionOff') {
+      # The always-on relay keeps using the setting.
+      if (-not $state) { Set-SystemProxy $false }
+      exit 0
+    }
     if ($Mode -eq 'Disable') {
       Disable-Relay $state
       exit 0

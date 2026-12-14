@@ -1,5 +1,5 @@
 ﻿# Roblox Relay: Windows app (WinForms). Runs windows-bootstrap.ps1 to find or
-# download Node.js, then windows-relay.mjs --gui, and shows its progress.
+# download Node.js, then relay-app.mjs --gui, and shows its progress.
 # Saved as UTF-8 with BOM so Windows PowerShell 5.1 reads the Vietnamese text.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -24,6 +24,7 @@ $script:errorText = $null
 $script:doneText = $null
 $script:stopping = $false
 $script:exitSeen = $null
+$script:stopDeadline = $null
 
 $font = New-Object Drawing.Font('Segoe UI', 9.5)
 $bold = New-Object Drawing.Font('Segoe UI', 9.5, [Drawing.FontStyle]::Bold)
@@ -60,16 +61,59 @@ $title.Font = New-Object Drawing.Font('Segoe UI', 16, [Drawing.FontStyle]::Bold)
 $status = New-Control Label 22 50 680 40 ''
 $status.ForeColor = $gray
 
+# Every browser registered with Windows (Settings > Apps > Default apps lists the same ones).
+function Get-CommandExe($command) {
+  if ($command -match '^\s*"([^"]+)"') { $exe = $Matches[1] } else { $exe = ($command -split '\s+')[0] }
+  if ($exe -and $exe -match '\.exe$' -and (Test-Path -LiteralPath $exe -PathType Leaf)) { return $exe }
+  return $null
+}
+
+function Get-Browsers {
+  $found = @{}
+  $list = New-Object Collections.ArrayList
+  foreach ($root in @('HKCU:\SOFTWARE\Clients\StartMenuInternet', 'HKLM:\SOFTWARE\Clients\StartMenuInternet', 'HKLM:\SOFTWARE\WOW6432Node\Clients\StartMenuInternet')) {
+    if (-not (Test-Path -LiteralPath $root)) { continue }
+    foreach ($key in Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue) {
+      try {
+        $name = (Get-ItemProperty -LiteralPath $key.PSPath -ErrorAction Stop).'(default)'
+        $exe = Get-CommandExe (Get-ItemProperty -LiteralPath (Join-Path $key.PSPath 'shell\open\command') -ErrorAction Stop).'(default)'
+      } catch { continue }
+      if (-not $exe -or $exe -match '\\iexplore\.exe$' -or $found[$exe.ToLowerInvariant()]) { continue }
+      $found[$exe.ToLowerInvariant()] = $true
+      if (-not $name) { $name = $key.PSChildName }
+      [void] $list.Add([pscustomobject] @{ Name = [string] $name; Path = $exe })
+    }
+  }
+  return @($list | Sort-Object Name)
+}
+
+function Get-DefaultBrowserExe {
+  try {
+    $progId = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction Stop).ProgId
+    if ($progId) { return Get-CommandExe (Get-ItemProperty -LiteralPath ('Registry::HKEY_CLASSES_ROOT\' + $progId + '\shell\open\command') -ErrorAction Stop).'(default)' }
+  } catch {}
+  return $null
+}
+
 $browserLabel = New-Control Label 22 98 90 24 'Trình duyệt:'
 $browserBox = New-Control ComboBox 115 95 330 24 $null
 $browserBox.DropDownStyle = 'DropDownList'
-[void] $browserBox.Items.Add('Tự động (Chrome, nếu không có thì Edge)')
-[void] $browserBox.Items.Add('Microsoft Edge')
+$script:browsers = @([pscustomobject] @{ Name = 'Trình duyệt mặc định của Windows'; Path = 'default' })
+[void] $browserBox.Items.Add($script:browsers[0].Name)
 $browserBox.SelectedIndex = 0
+$defaultExe = Get-DefaultBrowserExe
+foreach ($b in Get-Browsers) {
+  $label = $b.Name
+  if ($defaultExe -and $b.Path -ieq $defaultExe) { $label += ' (mặc định)' }
+  $script:browsers += $b
+  $index = $browserBox.Items.Add($label)
+  if ($defaultExe -and $b.Path -ieq $defaultExe) { $browserBox.SelectedIndex = $index }
+}
 $englishBox = New-Control CheckBox 460 96 240 26 'Roblox tiếng Anh (bản quốc tế)'
 $englishBox.Checked = $true
 $tip = New-Object Windows.Forms.ToolTip
-$tip.SetToolTip($englishBox, 'Đặt tiếng Anh lên đầu danh sách ngôn ngữ của trình duyệt để Roblox không chuyển sang roblox.com/vi. Tiếng Việt vẫn được giữ ở sau.')
+$tip.SetToolTip($browserBox, 'Trình duyệt app sẽ mở. Relay dùng cài đặt proxy của Windows, nên trình duyệt nào theo cài đặt này (mặc định của hầu hết trình duyệt) cũng vào được Roblox; trình duyệt có tiện ích VPN/proxy hoặc proxy riêng thì không.')
+$tip.SetToolTip($englishBox, 'Với Chrome, Edge, Cốc Cốc, Brave, Vivaldi: đặt tiếng Anh lên đầu danh sách ngôn ngữ khi app mở trình duyệt (trình duyệt cần đang tắt) để Roblox không chuyển sang roblox.com/vi. Tiếng Việt vẫn được giữ ở sau.')
 
 $btnOpen = New-Control Button 20 135 190 42 'Mở Roblox'
 $btnOpen.Font = $bold
@@ -110,8 +154,9 @@ foreach ($def in $stepDefs) {
   $y += 51
 }
 
-$message = New-Control Label 22 562 680 46 ''
-$message.Font = New-Object Drawing.Font('Segoe UI', 10.5, [Drawing.FontStyle]::Bold)
+# Three lines: the status, plus notes about browsers that skip the relay.
+$message = New-Control Label 22 558 680 52 ''
+$message.Font = New-Object Drawing.Font('Segoe UI', 10, [Drawing.FontStyle]::Bold)
 $btnLog = New-Control Button 20 612 130 30 'Xem chi tiết'
 $btnStop = New-Control Button 160 612 130 30 'Dừng'
 $btnStop.Visible = $false
@@ -139,7 +184,7 @@ function Set-Message($text, $color) {
   $message.ForeColor = $color
 }
 
-function Set-Step($id, $state, $detail) {
+function Set-Step($id, $state, $detail, $note) {
   $s = $steps[$id]
   if (-not $s) { return }
   $look = @{
@@ -152,9 +197,12 @@ function Set-Step($id, $state, $detail) {
   $s.icon.ForeColor = $look[1]
   if ($null -ne $detail) { $s.detail.Text = $detail }
   if ($state -in @('active', 'wait', 'running')) { $script:activeStep = $id }
-  if ($state -eq 'wait') { Set-Message $detail $orange }
-  elseif ($state -eq 'running') { Set-Message $detail $green }
-  elseif ($state -eq 'active') { Set-Message $detail $blue }
+  $text = $detail
+  if ($note) { $text = $detail + ' ' + $note }
+  # A note warns about something the user may need to fix, so it shows in orange.
+  if ($state -eq 'wait' -or ($note -and $state -in @('running', 'done'))) { Set-Message $text $orange }
+  elseif ($state -eq 'running') { Set-Message $text $green }
+  elseif ($state -eq 'active') { Set-Message $text $blue }
 }
 
 function Read-Json($path) {
@@ -226,12 +274,24 @@ function Start-Child($file, $arguments, $kind) {
   $timer.Start()
 }
 
-function Stop-Child {
+function Kill-Child {
   if ($script:proc -and -not $script:proc.HasExited) {
-    $script:stopping = $true
     $taskkill = Join-Path $env:SystemRoot 'System32\taskkill.exe'
     Start-Process -FilePath $taskkill -ArgumentList @('/PID', $script:proc.Id, '/T', '/F') -WindowStyle Hidden -Wait
   }
+}
+
+# The relay is asked to stop first, so it can remove the Windows proxy setting
+# it added; it is killed only if it has not ended after 6 seconds.
+function Stop-Child([bool] $wait = $false) {
+  if (-not $script:proc -or $script:proc.HasExited) { return }
+  $script:stopping = $true
+  if ($script:childKind -eq 'relay') {
+    Send-Answer @{ stop = $true }
+    if (-not $wait) { $script:stopDeadline = (Get-Date).AddSeconds(6); return }
+    if ($script:proc.WaitForExit(6000)) { return }
+  }
+  Kill-Child
 }
 
 # ---------- dialogs ----------
@@ -261,17 +321,17 @@ function Add-DialogButtons($d, $y, $okText) {
   return $ok
 }
 
-function Show-ModeDialog($browser, $active, $default) {
+function Show-ModeDialog($active, $default) {
   $d = New-Dialog 'Chọn chế độ chạy' 560 330
   $head = New-Control Label 20 16 520 24 'Bạn muốn relay chạy thế nào?'
   $head.Font = $bold
   $r1 = New-Control RadioButton 20 50 520 24 'Theo phiên (khuyên dùng)'
   $r1.Font = $bold
-  $d1 = New-Control Label 40 76 500 44 'Relay chỉ chạy khi bạn bấm "Mở Roblox" trong app này. Giữ app mở trong khi chơi; đóng trình duyệt là relay dừng.'
+  $d1 = New-Control Label 40 76 500 44 'Relay chỉ chạy khi bạn bấm "Mở Roblox" trong app này. Giữ app mở trong khi chơi; bấm Dừng hoặc đóng app là relay dừng và cài đặt proxy được gỡ.'
   $d1.ForeColor = $gray
   $r2 = New-Control RadioButton 20 128 520 24 'Luôn bật'
   $r2.Font = $bold
-  $d2 = New-Control Label 40 154 500 62 'Relay tự chạy khi đăng nhập Windows; bạn mở Roblox trong trình duyệt như bình thường. Dùng cài đặt proxy của Windows: chỉ roblox.com và rbxcdn.com đi qua relay, các trang khác vẫn kết nối trực tiếp.'
+  $d2 = New-Control Label 40 154 500 62 'Relay tự chạy khi đăng nhập Windows; bạn mở Roblox trong trình duyệt như bình thường, không cần mở app. Chỉ roblox.com và rbxcdn.com đi qua relay, các trang khác vẫn kết nối trực tiếp.'
   $d2.ForeColor = $gray
   $note = New-Control Label 20 222 520 40 ''
   $note.ForeColor = $orange
@@ -329,7 +389,7 @@ function Handle-Ask($ev) {
   switch ($ev.kind) {
     'join' { Send-Answer @{ value = $script:joinInfo } }
     'mode' {
-      $choice = Show-ModeDialog $ev.browser $ev.active $ev.default
+      $choice = Show-ModeDialog $ev.active $ev.default
       if ($null -eq $choice) { Send-Answer @{ cancel = $true } } else { Send-Answer @{ value = $choice } }
     }
     'account' {
@@ -349,7 +409,11 @@ function Handle-Line([string] $line) {
   $ev = $line.Substring(8) | ConvertFrom-Json
   switch ($ev.type) {
     'node' { $script:node = $ev.path; Write-Log ('Node.js: ' + $ev.path) }
-    'step' { Set-Step $ev.id $ev.state $ev.detail; if ($ev.detail) { Write-Log ('[' + $ev.id + '] ' + $ev.detail) } }
+    'step' {
+      Set-Step $ev.id $ev.state $ev.detail $ev.note
+      if ($ev.detail) { Write-Log ('[' + $ev.id + '] ' + $ev.detail) }
+      if ($ev.note) { Write-Log ('[' + $ev.id + '] ' + $ev.note) }
+    }
     'info' { Write-Log $ev.text; Set-Message $ev.text $gray }
     'ask' { Handle-Ask $ev }
     'error' { $script:errorText = $ev.text; Write-Log ('LỖI: ' + $ev.text) }
@@ -365,10 +429,11 @@ function Fail($text) {
 
 function On-ChildExit($kind, $code) {
   $script:proc = $null
+  $script:stopDeadline = $null
   if ($script:stopping) {
     $script:stopping = $false
     if ($script:activeStep -and $steps[$script:activeStep].state -ne 'done') { Set-Step $script:activeStep 'skip' 'Đã dừng.' }
-    Set-Message 'Đã dừng.' $gray
+    if ($script:doneText) { Set-Message $script:doneText $green } else { Set-Message 'Đã dừng.' $gray }
     Set-Busy $false
     return
   }
@@ -412,6 +477,10 @@ function On-Tick {
         Handle-Line $line
       }
     }
+    if ($script:stopDeadline -and $script:proc -and -not $script:proc.HasExited -and (Get-Date) -gt $script:stopDeadline) {
+      $script:stopDeadline = $null
+      Kill-Child
+    }
     if ($script:proc) {
       $ended = -not $script:outTask -and -not $script:errTask
       if (-not $ended -and $script:proc.HasExited) {
@@ -429,20 +498,22 @@ function On-Tick {
     }
   } catch {
     Write-Log ('Lỗi giao diện: ' + $_.Exception.Message)
-    Stop-Child
+    Stop-Child $true
   } finally {
     if ($script:proc) { $timer.Start() }
   }
 }
 
 # ---------- actions ----------
-function Get-Browser { if ($browserBox.SelectedIndex -eq 1) { 'edge' } else { 'auto' } }
-
 function Start-Relay {
   $script:errorText = $null
   $script:doneText = $null
-  $relay = Join-Path $appDir 'windows-relay.mjs'
-  Start-Child $script:node ('"' + $relay + '" ' + $script:action + ' ' + (Get-Browser) + ' --gui' + $(if ($englishBox.Checked) { '' } else { ' --keep-language' })) 'relay'
+  $relay = Join-Path $appDir 'relay-app.mjs'
+  $browser = $script:browsers[[Math]::Max(0, $browserBox.SelectedIndex)]
+  $name = ($browser.Name -replace '"', '') -replace '\\$', ''
+  $arguments = '"' + $relay + '" ' + $script:action + ' "--browser=' + $browser.Path + '" "--browser-name=' + $name + '" --gui'
+  if (-not $englishBox.Checked) { $arguments += ' --keep-language' }
+  Start-Child $script:node $arguments 'relay'
 }
 
 function Start-Action($action) {
@@ -488,9 +559,9 @@ $btnLog.Add_Click({
 $form.Add_FormClosing({
   param($sender, $e)
   if ($script:proc -and -not $script:proc.HasExited) {
-    $answer = [Windows.Forms.MessageBox]::Show($form, 'Relay đang chạy. Đóng app sẽ dừng relay. Vẫn đóng?', 'Roblox Relay', 'YesNo', 'Warning')
+    $answer = [Windows.Forms.MessageBox]::Show($form, 'Relay đang chạy. Đóng app sẽ dừng relay và gỡ cài đặt proxy. Vẫn đóng?', 'Roblox Relay', 'YesNo', 'Warning')
     if ($answer -ne 'Yes') { $e.Cancel = $true; return }
-    Stop-Child
+    Stop-Child $true
   }
 })
 
