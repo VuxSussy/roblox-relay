@@ -1,0 +1,4 @@
+# Keep Windows scripts byte-for-byte: CRLF in .cmd files and the UTF-8 BOM in
+# .ps1 files must reach users unchanged (also in GitHub's "Download ZIP").
+*.cmd -text
+*.ps1 -text

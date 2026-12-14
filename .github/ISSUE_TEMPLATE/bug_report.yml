@@ -1,0 +1,40 @@
+name: Báo lỗi
+description: App hoặc relay không chạy như mong đợi
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cảm ơn bạn đã báo lỗi. **Đừng dán khóa relay (64 ký tự) hoặc nội dung relay.json.**
+  - type: textarea
+    id: what
+    attributes:
+      label: Chuyện gì xảy ra?
+      description: Bạn đã bấm gì, mong đợi gì, và thực tế ra sao.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Ảnh chụp cửa sổ app
+      description: Kéo thả ảnh vào đây. Nếu được, bấm "Xem chi tiết" trước khi chụp.
+  - type: textarea
+    id: log
+    attributes:
+      label: Nhật ký (Xem chi tiết)
+      description: Chép nội dung trong ô nhật ký của app. Xóa khóa relay nếu có.
+      render: text
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Chế độ
+      options: [Chưa cài xong, Theo phiên, Luôn bật, Dòng lệnh (.cmd cũ), macOS/Linux]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Hệ điều hành và trình duyệt
+      placeholder: Windows 11 24H2, Chrome 143
+    validations:
+      required: true
