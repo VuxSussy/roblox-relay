@@ -53,14 +53,6 @@ Nếu Zen được cài trong `/Applications` trên macOS, bạn cũng có thể
 
 Relay hỗ trợ Windows 64-bit với Chrome hoặc Edge. Lần đầu chạy, app tải Node.js về `%LOCALAPPDATA%\RobloxWebRelay\Node` nếu máy chưa có bản phù hợp, rồi tải các gói cần dùng. Wrangler, công cụ triển khai của Cloudflare, được cài riêng vào `%LOCALAPPDATA%\RobloxWebRelay\wrangler-4.173.1`. Nếu tài khoản Cloudflare chưa có tên miền phụ `workers.dev`, app sẽ đăng ký tên miền phụ trước khi tạo khóa và triển khai Worker. Tệp `%LOCALAPPDATA%\RobloxWebRelay\relay.json` lưu địa chỉ Worker và khóa relay bên ngoài thư mục dự án. [Bản Node.js hỗ trợ dài hạn](https://nodejs.org/dist/latest-v24.x/), [Tên miền phụ workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
 
-### Dùng bằng dòng lệnh
-
-Các tệp `.cmd` cũ vẫn dùng được nếu bạn thích cửa sổ lệnh hơn app:
-
-- `Open Roblox.cmd` / `Open Roblox in Edge.cmd`: mở Roblox, cài lần đầu nếu cần.
-- `Setup Roblox Relay.cmd`: đổi chế độ. Thêm `join` để dùng Worker có sẵn, thêm `edge` để dùng Edge, ví dụ `"Setup Roblox Relay.cmd" join edge`.
-- `Disable Roblox Relay.cmd`: tắt Luôn bật.
-
 ## Chuẩn bị relay trên macOS hoặc Linux
 
 ### 1. Cài các gói cần thiết
