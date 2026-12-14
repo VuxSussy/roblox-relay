@@ -146,6 +146,7 @@ curl --noproxy '' --proxy http://127.0.0.1:1081 --max-time 20 \
 | `Relay config missing` | Trên Windows, chạy lại tệp mở Roblox. Trên macOS hoặc Linux, xem lại bước **Lưu khóa relay**. |
 | Cloudflare yêu cầu xác nhận email hoặc cấp quyền | Làm theo yêu cầu trong trình duyệt rồi chạy lại tệp mở Roblox. |
 | Worker dùng chung trả `404` sau khi đổi khóa | Thoát relay, đổi tên `relay.json` trong thư mục cấu hình Windows, rồi chạy lại Setup với `join` và nhập khóa mới. |
+| `Không tải được Wrangler` hoặc lỗi `EBUSY`/`EPERM`/`EFTYPE` khi cài | Relay tải Wrangler vào `%LOCALAPPDATA%\RobloxWebRelay\wrangler-4.173.1` và không chạy tệp `.exe` nào của nó. Nếu vẫn lỗi, xóa thư mục đó, tạm cho phép `%LOCALAPPDATA%\RobloxWebRelay` trong phần mềm diệt virus rồi chạy lại. |
 | `EADDRINUSE` | Đóng phiên relay đang dùng cổng `1081` rồi thử lại. |
 | Tải được tệp cấu hình proxy nhưng CONNECT trả `502` | Kiểm tra địa chỉ Worker và khóa relay. Nếu cả hai đều đúng, kiểm tra kết nối từ Worker tới Roblox. [Giới hạn TCP của Cloudflare Workers](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/#considerations) |
 | CONNECT trả `200` nhưng HTTP khác `200` | Relay đã mở được kết nối. Xem mã HTTP và nội dung phản hồi để biết Roblox trả về gì. |
