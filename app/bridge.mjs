@@ -1,8 +1,9 @@
 import http from "node:http";
+import { connect as tcpConnect } from "node:net";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import WebSocket from "ws";
-import { robloxHost,pac } from "./hosts.mjs";
+import { robloxHost,pac,installerHost } from "./hosts.mjs";
 import { readRelayConfig, relayConfigDirectory } from "./relay-config.mjs";
 const backgroundId=process.argv[2]==="--background" ? process.argv[3] : undefined;
 const statePath=join(relayConfigDirectory,"background.json");
@@ -48,6 +49,28 @@ listener.on("connect",(req,client,head)=>{
   if(active>=maxConnections) return client.end("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
   active++;
   client.pause();
+  // Older PAC decisions may be cached by the OS. Keep this one host off the Worker anyway.
+  if(name===installerHost){
+    const upstream=tcpConnect({host:installerHost,port:443});
+    let established=false;
+    const deadline=setTimeout(()=>upstream.destroy(new Error("Installer CDN connection timeout")),8000);
+    client.once("close",()=>{active--;clearTimeout(deadline);upstream.destroy();});
+    upstream.once("error",()=>{
+      if(established) client.destroy();
+      else client.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
+    });
+    upstream.once("connect",()=>{
+      clearTimeout(deadline);
+      established=true;
+      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      if(head.length) upstream.write(head);
+      upstream.setTimeout(90000,()=>upstream.destroy(new Error("Installer CDN idle timeout")));
+      client.pipe(upstream);
+      upstream.pipe(client);
+      client.resume();
+    });
+    return;
+  }
   const u=new URL("/tunnel",base);
   u.protocol="wss:";
   u.searchParams.set("host",name);
