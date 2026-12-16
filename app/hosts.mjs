@@ -1,3 +1,5 @@
+export const installerHost = "setup.rbxcdn.com";
+
 export function robloxHost(value) {
   if (typeof value !== "string" || value.length > 253) return null;
   const name = value.toLowerCase().replace(/\.$/, "");
@@ -8,6 +10,7 @@ export function robloxHost(value) {
 }
 export const pac = `function FindProxyForURL(url, host) {
   host=host.toLowerCase().replace(/\\.$/,"");
+  if (host==="${installerHost}") return "DIRECT";
   if (host==="create.roblox.com" || host.length>253 || !host.split(".").every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))) return "DIRECT";
   if (host==="roblox.com" || host.endsWith(".roblox.com") || host==="rbxcdn.com" || host.endsWith(".rbxcdn.com"))
     return "PROXY 127.0.0.1:1081";

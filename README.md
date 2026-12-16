@@ -34,6 +34,8 @@ flowchart LR
     W -- TCP --> R[roblox.com / rbxcdn.com]
 ```
 
+The installer CDN `setup.rbxcdn.com` connects directly so large Studio and Player updates do not get cut off by the relay. Other Roblox site and asset hosts keep their existing rules.
+
 The app points the system's automatic proxy configuration at `http://127.0.0.1:1081/roblox.pac`. That file tells the browser to send Roblox hosts to the local relay. The relay turns each HTTPS `CONNECT` into a WebSocket to your Worker, and the Worker opens the TCP connection to Roblox. TLS runs end to end between the browser and Roblox, so neither the relay nor the Worker can read the traffic.
 
 > [!NOTE]

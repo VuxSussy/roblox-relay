@@ -34,6 +34,8 @@ flowchart LR
     W -- TCP --> R[roblox.com / rbxcdn.com]
 ```
 
+Máy chủ tải bộ cài `setup.rbxcdn.com` kết nối trực tiếp để các bản cập nhật lớn của Studio và Player không bị ngắt qua relay. Các tên miền web và nội dung khác của Roblox giữ nguyên quy tắc.
+
 App trỏ cấu hình proxy tự động của hệ thống tới `http://127.0.0.1:1081/roblox.pac`. Tệp này bảo trình duyệt gửi các tên miền Roblox tới relay trên máy. Relay chuyển mỗi kết nối HTTPS `CONNECT` thành một WebSocket tới Worker của bạn, và Worker mở kết nối TCP tới Roblox. TLS chạy thẳng giữa trình duyệt và Roblox, nên cả relay lẫn Worker đều không đọc được nội dung.
 
 > [!NOTE]
